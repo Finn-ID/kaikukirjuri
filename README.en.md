@@ -48,9 +48,28 @@ and models are kept because they are stored in the user profile.
 ## Requirements
 
 - Windows 11, x64
-- A graphics card with a Vulkan driver (integrated Radeon/Intel is enough).
-  Without it transcription runs on the CPU, about five times slower.
+- A graphics card with a Vulkan driver (integrated Radeon/Intel is enough;
+  NVIDIA works too). Without it transcription runs on the CPU, about five
+  times slower.
 - About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+
+### Speed
+
+How long transcription takes depends above all on the graphics card, because
+almost all of the time goes to Whisper speech recognition, which runs on the
+GPU. Speaker separation runs on the CPU at the same time and takes less than
+a minute for a one-hour meeting.
+
+- Reference machine: AMD Ryzen 9 PRO 8945HS with its integrated Radeon 780M
+  graphics. A one-hour meeting is transcribed in about 10–12 minutes.
+- A dedicated graphics card is typically several times faster than an
+  integrated one, so transcription gets correspondingly shorter. Speed has
+  not been measured on other hardware.
+- A faster CPU helps only a little when a GPU is used. Without a working GPU
+  the CPU does everything, and then its speed matters a lot.
+- The full-size large-v3 and Finnish-NLP large-v3, selectable in the
+  settings, are about twice the size of the default large-v3-turbo and
+  clearly slower.
 
 ## AI models
 
@@ -125,8 +144,8 @@ näkymä** returns to the simple view. The chosen view is remembered.
    in a remote meeting), the status bar warns about it. The computer does
    not go to sleep while recording.
 4. Press stop. Transcription runs in the background; a one-hour meeting
-   takes about 10–12 minutes (Whisper on the GPU and speaker separation on
-   the CPU in parallel). The status bar and taskbar icon show progress, and
+   takes about 10–12 minutes on the reference machine and less with a more
+   powerful GPU (see [Speed](#speed)). The status bar and taskbar icon show progress, and
    the taskbar button flashes when the transcription is ready.
 5. The text is shown in the app and saved to the output folder (default
    `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The

@@ -45,10 +45,29 @@ säilyvät, koska ne tallentuvat käyttäjäprofiiliin.
 ## Vaatimukset
 
 - Windows 11, x64
-- Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää).
-  Ilman sitä litterointi toimii prosessorilla, mutta noin viisi kertaa
-  hitaammin.
+- Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää;
+  myös NVIDIA toimii). Ilman sitä litterointi toimii prosessorilla, mutta
+  noin viisi kertaa hitaammin.
 - Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+
+### Nopeus
+
+Litteroinnin kesto riippuu ennen kaikkea näytönohjaimesta, koska lähes koko
+ajan vie Whisper-puheentunnistus, joka ajetaan näytönohjaimella.
+Puhujantunnistus ajetaan prosessorilla samaan aikaan, ja se vie tunnin
+palaverista vain alle minuutin.
+
+- Vertailukone: AMD Ryzen 9 PRO 8945HS ja sen integroitu Radeon 780M
+  -näytönohjain. Tunnin palaveri litteroituu noin 10–12 minuutissa.
+- Erillinen näytönohjain on tyypillisesti moninkertaisesti integroitua
+  nopeampi, joten litterointi lyhenee vastaavasti. Muilla laitteilla
+  nopeutta ei ole mitattu.
+- Nopeampi prosessori nopeuttaa litterointia vain vähän, jos käytössä on
+  näytönohjain. Ilman toimivaa näytönohjainta prosessori tekee kaiken, ja
+  silloin sen nopeudella on suuri merkitys.
+- Asetuksista valittava täysikokoinen large-v3 tai Finnish-NLP:n large-v3 on
+  noin kaksi kertaa oletusmallia (large-v3-turbo) suurempi ja selvästi
+  hitaampi.
 
 ## Tekoälymallit
 
@@ -132,7 +151,8 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    kaiuttimet minuutin), tilarivi huomauttaa siitä. Kone ei mene
    lepotilaan nauhoituksen aikana.
 4. Paina **Pysäytä**. Litterointi valmistuu taustalla; tunnin palaveri vie
-   noin 10–12 minuuttia (Whisper näytönohjaimella ja puhujantunnistus prosessorilla rinnakkain).
+   vertailukoneella noin 10–12 minuuttia ja tehokkaammalla näytönohjaimella
+   vähemmän (katso [Nopeus](#nopeus)).
    Tilarivi ja tehtäväpalkin kuvake näyttävät puhe tekstiksi -vaiheen
    edistymisen ja arvion sen kestosta; sen jälkeen voi vielä kestää
    puhujien erottelu, josta tilarivi kertoo erikseen. Tehtäväpalkin
