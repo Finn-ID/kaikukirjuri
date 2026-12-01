@@ -40,8 +40,14 @@ public sealed class Diarizer : IDisposable
     public void Dispose() => diarization.Dispose();
 
     private readonly OfflineSpeakerDiarization diarization;
-    /// <summary>CAM++-upotusmallille kokeiltu raja-arvo: erottelee tyypillisen etäpalaverin ja podcastin puhujat ilman liiallista pilkkomista.</summary>
-    public const float DefaultClusteringThreshold = 0.95f;
+    /// <summary>
+    /// Threshold tuned for the CAM++ embedding model on sherpa-onnx 2.x, which clusters only embeddings with enough
+    /// clean speech: 0.5–0.65 separates the three speakers of the test podcast correctly, 0.7 already merges two of
+    /// them, and the upper end of the range leaves the fewest one-off speakers in longer meetings. The value holds
+    /// for both the original CAM++ export and the re-export fixed for onnxruntime 1.28 average pooling.
+    /// sherpa-onnx 1.x needed 0.95 for the same result.
+    /// </summary>
+    public const float DefaultClusteringThreshold = 0.65f;
 
     /// <summary>
     /// Segmentointi-ikkunan (10 s) askel osuutena ikkunasta. Oletus 0,1 ajaa jokaisen sekunnin kymmenesti;

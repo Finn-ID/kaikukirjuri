@@ -50,6 +50,27 @@ säilyvät, koska ne tallentuvat käyttäjäprofiiliin.
   hitaammin.
 - Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
 
+## Tekoälymallit
+
+Kaikki mallit ajetaan omalla koneella. Sovellus lataa ne ensimmäisellä
+käynnistyksellä ja tarjoaa myöhemmin päivitykset, mutta ääntä tai tekstiä ei
+lähetetä minnekään.
+
+| Malli | Tehtävä |
+|---|---|
+| [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Muuttaa puheen suomenkieliseksi tekstiksi. Asetuksista voi valita myös Finnish-NLP:n suomeksi jatkokoulutetun mallin tai täysikokoisen large-v3:n. |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Tunnistaa, missä kohdin äänitettä puhutaan, jotta Whisper käsittelee vain puheen eikä keksi tekstiä hiljaisuuteen. |
+| [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Pilkkoo kaiutinraidan (neuvotteluhuoneessa mikrofoniraidan) jaksoihin, joissa yksi ihminen puhuu. |
+| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Laskee jokaisesta jaksosta äänen sormenjäljen. Samankaltaiset sormenjäljet ryhmitellään samaksi puhujaksi (Puhuja 1, Puhuja 2 …). |
+
+Mikrofoni ja kaiuttimet nauhoitetaan erillisinä raitoina, joten oma puheesi
+tunnistetaan Minä-puhujaksi ilman puhujantunnistusta. Whisper ajetaan
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp):llä (näytönohjaimella
+Vulkanin kautta) ja puhujantunnistus
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):lla prosessorilla, ja
+lopuksi tekstin rivit yhdistetään puhujiin aikaleimojen perusteella. Mallien
+lisenssit on lueteltu tiedostossa [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Näkymät
 
 Sovellus avautuu **yksinkertaiseen näkymään**, jossa on vain mikrofonin,
