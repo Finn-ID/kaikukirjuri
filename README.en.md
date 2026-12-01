@@ -23,12 +23,17 @@ The user interface and the transcription language are Finnish.
 
 ## Installation
 
-1. Download the latest `Kaikukirjuri-<version>-win-x64.zip` from the
-   [releases page](https://github.com/Finn-ID/kaikukirjuri/releases/latest).
+1. Choose one package from the
+   [releases page](https://github.com/Finn-ID/kaikukirjuri/releases/latest):
+
+   | Package | Size | When |
+   |---|---|---|
+   | `Kaikukirjuri-<version>-win-x64.zip` | approx. 90 MB | **Recommended for most users.** Includes the .NET runtime; nothing else to install. |
+   | `Kaikukirjuri-<version>-win-x64-dotnet-required.zip` | approx. 30 MB | Smaller download if [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is already installed or you can install it. If it is missing, the app tells you on start and offers a download link. |
+
 2. Extract the zip to a folder of your choice, e.g.
    `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
-3. Run `Kaikukirjuri.exe`. The package includes the .NET runtime, so no
-   separate installation is needed.
+3. Run `Kaikukirjuri.exe`.
 
 The app is not signed with a code signing certificate, so Windows SmartScreen
 may warn on first launch. Choose **More info** → **Run anyway**. You can

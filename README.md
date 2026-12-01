@@ -20,11 +20,16 @@ kaikkien vapaaseen käyttöön.
 
 ## Asennus
 
-1. Lataa uusin `Kaikukirjuri-<versio>-win-x64.zip`
-   [julkaisusivulta](https://github.com/Finn-ID/kaikukirjuri/releases/latest).
+1. Valitse [julkaisusivulta](https://github.com/Finn-ID/kaikukirjuri/releases/latest)
+   jompikumpi paketti:
+
+   | Paketti | Koko | Milloin |
+   |---|---|---|
+   | `Kaikukirjuri-<versio>-win-x64.zip` | n. 90 Mt | **Suositus useimmille.** Sisältää .NET-ajonaikaisen ympäristön, eikä muuta tarvitse asentaa. |
+   | `Kaikukirjuri-<versio>-win-x64-dotnet-required.zip` | n. 30 Mt | Pienempi lataus, jos koneessa on jo [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) tai voit asentaa sen. Jos se puuttuu, sovellus ilmoittaa käynnistyessään ja tarjoaa latauslinkin. |
+
 2. Pura zip haluamaasi kansioon, esim. `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
-3. Käynnistä `Kaikukirjuri.exe`. Paketti sisältää .NET-ajonaikaisen
-   ympäristön, joten erillistä asennusta ei tarvita.
+3. Käynnistä `Kaikukirjuri.exe`.
 
 Sovellusta ei ole allekirjoitettu koodiallekirjoitusvarmenteella, joten
 Windows SmartScreen voi varoittaa ensimmäisellä käynnistyksellä. Valitse

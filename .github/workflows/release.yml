@@ -27,23 +27,26 @@ jobs:
 
       - run: dotnet test Kaikukirjuri.slnx -c Release --filter "Category!=Integration"
 
-      - name: Publish self-contained build
-        run: dotnet publish src/Kaikukirjuri/Kaikukirjuri.csproj -c Release -r win-x64 --self-contained true -o out/Kaikukirjuri
-
-      - name: Package
+      - name: Publish and package both variants
         shell: pwsh
         run: |
-          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md, README.en.md out/Kaikukirjuri
-          $zip = "Kaikukirjuri-$env:VERSION-win-x64.zip"
-          Compress-Archive -Path out/Kaikukirjuri -DestinationPath $zip
-          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content SHA256SUMS.txt -Encoding ascii
-          "ZIP=$zip" >> $env:GITHUB_ENV
+          $variants = @{ "win-x64" = "true"; "win-x64-dotnet-required" = "false" }
+          foreach ($suffix in $variants.Keys) {
+            $out = "out/$suffix/Kaikukirjuri"
+            dotnet publish src/Kaikukirjuri/Kaikukirjuri.csproj -c Release -r win-x64 --self-contained $variants[$suffix] -o $out
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $suffix" }
+            # Whisper.net ships natives for every platform; the app only runs on x64 Windows.
+            Remove-Item "$out/runtimes/vulkan/linux-x64", "$out/runtimes/win-arm64", "$out/runtimes/win-x86" -Recurse -ErrorAction Stop
+            Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md, README.en.md $out
+            Compress-Archive -Path $out -DestinationPath "Kaikukirjuri-$env:VERSION-$suffix.zip"
+          }
+          Get-ChildItem *.zip | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt -Encoding ascii
 
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: ${{ env.ZIP }}
+          subject-path: '*.zip'
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME $env:ZIP SHA256SUMS.txt --title "Kaikukirjuri $env:VERSION" --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem *.zip).Name SHA256SUMS.txt --title "Kaikukirjuri $env:VERSION" --generate-notes
