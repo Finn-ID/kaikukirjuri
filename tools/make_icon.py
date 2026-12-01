@@ -1,7 +1,8 @@
 """Piirtää Kaikukirjurin käynnistysikonin ja tallentaa sen monikokoisena .ico-tiedostona.
 
 Käyttö: python tools/make_icon.py
-Tulos:  src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) ja esikatselu .png
+Tulos:  src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) ja esikatselu .png,
+        sekä Microsoft Storen MSIX-paketin logot kansioon packaging/Images
 
 Aihe: kaiku muuttuu tekstiksi. Vasemmalta lähtevät kolme kaiun kaarta jatkuvat
 oikealle tekstiriveinä, joiden pituus lyhenee kuin kappaleen lopussa.
@@ -19,6 +20,15 @@ def main():
     image.save(output, sizes=[(s, s) for s in ICON_SIZES])
     image.resize((256, 256), Image.LANCZOS).save(output.with_suffix(".png"))
     print(f"kirjoitettu {output}")
+    save_store_logos(image, Path(__file__).resolve().parent.parent / "packaging" / "Images")
+
+
+def save_store_logos(image, folder):
+    """Saves the PNG logos that the MSIX package manifest refers to, in the sizes Windows and the Store expect."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, size in STORE_LOGOS.items():
+        image.resize((size, size), Image.LANCZOS).save(folder / name)
+    print(f"kirjoitettu {folder}")
 
 
 def draw_icon(size):
@@ -59,6 +69,12 @@ def draw_echo_lines(draw, size):
 
 
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+STORE_LOGOS = {
+    "StoreLogo.png": 50,
+    "Square44x44Logo.png": 44,
+    "Square150x150Logo.png": 150,
+    **{f"Square44x44Logo.targetsize-{s}_altform-unplated.png": s for s in (16, 24, 32, 48, 256)},
+}
 
 
 if __name__ == "__main__":

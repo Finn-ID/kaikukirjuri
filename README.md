@@ -184,6 +184,8 @@ tietosuojalainsäädäntöä (esim. GDPR) nauhoitteiden ja tekstien
 käsittelyssä ja säilyttämisessä. Litterointi on konetekstiä, joka voi
 sisältää virheitä; tarkista se ennen käyttöä.
 
+Tietosuoja: [PRIVACY.md](PRIVACY.md).
+
 ## Lisenssi
 
 [MIT](LICENSE) © 2026 Finn-ID Oy. Sovelluksen käyttämät kirjastot ja sen

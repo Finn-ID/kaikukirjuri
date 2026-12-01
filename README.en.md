@@ -165,6 +165,8 @@ protection law (e.g. the GDPR) when handling and storing recordings and
 transcripts. A transcription is machine-generated text that may contain
 errors; review it before use.
 
+Privacy: [PRIVACY.md](PRIVACY.md#english).
+
 ## License
 
 [MIT](LICENSE) © 2026 Finn-ID Oy. The libraries the app uses and the models
