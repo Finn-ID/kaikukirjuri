@@ -14,11 +14,9 @@ submission form; keep this file updated when the listing changes.
 
 ## Restricted capability justification (runFullTrust)
 
-Kaikukirjuri is a WPF desktop application packaged with MSIX. It needs full trust to capture
-audio from the selected microphone and, through WASAPI loopback, from the selected audio output
-device as separate tracks, and to run local speech recognition (whisper.cpp with Vulkan GPU
-acceleration) and speaker diarization (sherpa-onnx / ONNX Runtime) native libraries. All
-processing happens on the device; no audio or text is uploaded.
+The Partner Center field accepts about 400 characters; longer text is cut off silently.
+
+WPF desktop app (MSIX). Full trust is needed to capture the selected microphone and, via WASAPI loopback, the selected audio output (e.g. Teams meeting) as separate tracks, and to run local speech recognition (whisper.cpp, Vulkan GPU) and speaker diarization (sherpa-onnx) native DLLs. All processing is on-device; no audio or text is uploaded. Open source: github.com/Finn-ID/kaikukirjuri
 
 ## Notes for certification
 

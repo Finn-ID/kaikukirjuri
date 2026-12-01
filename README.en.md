@@ -21,6 +21,8 @@ freely.
 
 The user interface and the transcription language are Finnish.
 
+![Kaikukirjuri's simple view: microphone, audio output and meeting mode selection and the recording buttons](.github/screenshot.png)
+
 ## Installation
 
 1. Choose one package from the

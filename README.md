@@ -18,6 +18,8 @@ Kaikukirjuri on syntynyt [Finn-ID Oy](https://www.finn-id.fi):n
 tekoälykehityksen sivutuotteena, ja se on julkaistu avoimena lähdekoodina
 kaikkien vapaaseen käyttöön.
 
+![Kaikukirjurin yksinkertainen näkymä: mikrofonin, äänilähdön ja palaveritilan valinta sekä nauhoitusnapit](.github/screenshot.png)
+
 ## Asennus
 
 1. Valitse [julkaisusivulta](https://github.com/Finn-ID/kaikukirjuri/releases/latest)
