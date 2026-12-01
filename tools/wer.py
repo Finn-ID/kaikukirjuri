@@ -1,0 +1,65 @@
+"""Laskee sanavirheprosentin (WER) litteroinnille ihmisen tekemää tekstivastinetta vasten.
+
+Käyttö: python wer.py <tekstivastine.txt> <litterointi.txt> [<litterointi2.txt> ...]
+Tekstivastineesta poistetaan puhujarivit ja molemmista välimerkit ja isot kirjaimet.
+"""
+import re
+import sys
+
+
+def main():
+    reference = normalize(strip_speaker_lines(read(sys.argv[1])))
+    for path in sys.argv[2:]:
+        hypothesis = normalize(strip_timestamps(read(path)))
+        errors, counts = word_error_rate(reference, hypothesis)
+        print(f"{path}: WER {errors / len(reference) * 100:.1f} % "
+              f"(viitteessä {len(reference)} sanaa, tulosteessa {len(hypothesis)}; "
+              f"korvattu {counts['sub']}, poistettu {counts['del']}, lisätty {counts['ins']})")
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def strip_speaker_lines(text):
+    lines = text.splitlines()[1:]
+    kept = [l for l in lines if not re.match(r"^(Puhuja \d+.*|[A-ZÅÄÖ][a-zåäö]+:)\s*$", l.strip())]
+    return "\n".join(kept)
+
+
+def strip_timestamps(text):
+    return re.sub(r"^\[\d\d:\d\d - \d\d:\d\d\]\s*", "", text, flags=re.M)
+
+
+def normalize(text):
+    text = text.lower().replace("\u00a0", " ")
+    text = re.sub(r"\[.*?\]", " ", text)
+    text = re.sub(r"[^a-zåäö0-9 ]+", " ", text)
+    return text.split()
+
+
+def word_error_rate(ref, hyp):
+    """Levenshtein-etäisyys sanatasolla, palauttaa virheiden määrän ja erittelyn."""
+    prev = [(j, {"sub": 0, "del": 0, "ins": j}) for j in range(len(hyp) + 1)]
+    for i in range(1, len(ref) + 1):
+        cur = [(i, {"sub": 0, "del": i, "ins": 0})]
+        for j in range(1, len(hyp) + 1):
+            if ref[i - 1] == hyp[j - 1]:
+                cur.append(prev[j - 1])
+                continue
+            options = [
+                (prev[j - 1][0] + 1, prev[j - 1][1], "sub"),
+                (prev[j][0] + 1, prev[j][1], "del"),
+                (cur[j - 1][0] + 1, cur[j - 1][1], "ins"),
+            ]
+            cost, counts, kind = min(options, key=lambda o: o[0])
+            counts = dict(counts)
+            counts[kind] += 1
+            cur.append((cost, counts))
+        prev = cur
+    return prev[-1]
+
+
+if __name__ == "__main__":
+    main()

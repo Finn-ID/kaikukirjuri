@@ -1,0 +1,57 @@
+﻿<Application x:Class="Kaikukirjuri.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml"
+             ThemeMode="System">
+    <Application.Resources>
+        <!-- Kortti on Windows 11:n kerrosmallin sisältökerros Mica-pohjan päällä (LayerFillColorDefaultBrush). -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+        <Style x:Key="Icon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <!--
+            Kentän viereinen info-kuvake: vihje näkyy hiirellä nopeasti ja näppäimistöfokuksella (ToolTipService näyttää
+            vihjeen fokuksella oletuksena), ja ruudunlukija lukee nimen sekä vihjeen ohjetekstinä. Label, koska se on
+            fokusoitava Control ja sillä on automaatiovertainen; kenttäkohtaisesti annetaan vain ToolTip.
+        -->
+        <Style x:Key="InfoIcon" TargetType="Label">
+            <Setter Property="Content" Value="&#xE946;" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="Margin" Value="4,0,0,4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="Cursor" Value="Help" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="150" />
+            <Setter Property="ToolTipService.ShowDuration" Value="20000" />
+            <Setter Property="AutomationProperties.Name" Value="Lisätietoa" />
+        </Style>
+        <!-- Fluentin oletusraita on tumma ja täyttö aksenttisininen, joten ne eivät erotu; hillitty raita ja vihreä täyttö erottuvat kummassakin teemassa. -->
+        <Style x:Key="LevelBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+            <Setter Property="Maximum" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+    </Application.Resources>
+</Application>

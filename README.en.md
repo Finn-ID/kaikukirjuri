@@ -1,0 +1,168 @@
+# Kaikukirjuri
+
+A Windows app that records the selected microphone and the selected audio
+output (for example a Teams or Zoom meeting) as separate tracks with one
+button, and transcribes the speech in Finnish on your own computer.
+Microphone speech is labelled as **Minä** ("Me"; in conference room mode the
+microphone speakers are separated as **Huone 1**, "Room 1" …), and speakers
+heard through the loudspeakers are separated as **Puhuja 1**, **Puhuja 2**
+("Speaker 1", "Speaker 2") …. Nothing is sent to the network apart from
+downloading the models.
+
+[Suomi](README.md) | **English**
+
+[![CI](https://github.com/Finn-ID/kaikukirjuri/actions/workflows/ci.yml/badge.svg)](https://github.com/Finn-ID/kaikukirjuri/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Finn-ID/kaikukirjuri)](https://github.com/Finn-ID/kaikukirjuri/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Kaikukirjuri was built as a side product of [Finn-ID Oy](https://www.finn-id.fi)'s
+AI development work and is published as open source for anyone to use
+freely.
+
+The user interface and the transcription language are Finnish.
+
+## Installation
+
+1. Download the latest `Kaikukirjuri-<version>-win-x64.zip` from the
+   [releases page](https://github.com/Finn-ID/kaikukirjuri/releases/latest).
+2. Extract the zip to a folder of your choice, e.g.
+   `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
+3. Run `Kaikukirjuri.exe`. The package includes the .NET runtime, so no
+   separate installation is needed.
+
+The app is not signed with a code signing certificate, so Windows SmartScreen
+may warn on first launch. Choose **More info** → **Run anyway**. You can
+verify the package with the release's `SHA256SUMS.txt` file or with
+`gh attestation verify <zip> --repo Finn-ID/kaikukirjuri`.
+
+To update, download the new zip and replace the folder contents. Settings
+and models are kept because they are stored in the user profile.
+
+## Requirements
+
+- Windows 11, x64
+- A graphics card with a Vulkan driver (integrated Radeon/Intel is enough).
+  Without it transcription runs on the CPU, about five times slower.
+- About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+
+## Views
+
+The app opens in a **simple view** with only the microphone, audio output
+and meeting mode selection and the buttons **Aloita nauhoitus** (start
+recording), **Päätä nauhoitus** (stop recording) and **Ajasta** (schedule).
+Before the first transcription the view briefly explains how the app works
+and what the full view adds. When a transcription finishes, a **Litterointi
+valmis** (transcription ready) card appears with buttons to show the text,
+copy it to the clipboard and open the folder.
+
+The **Laajenna** (expand) button in the title bar shows the full interface
+(title, participants, number of speakers, pause, naming speakers,
+transcribing an existing audio file, and settings), and **Yksinkertainen
+näkymä** returns to the simple view. The chosen view is remembered.
+
+## Scheduling
+
+**Ajasta** starts and stops recording automatically at a given time (e.g.
+`14.00` and `15.30`; `14:00` and `14` also work).
+
+- Start and end: recording starts and stops at the given times, and
+  transcription starts at the end as if you had pressed stop.
+- End time only: recording starts immediately and stops at the given time.
+  A recording already in progress can only be given an end time.
+- A time that has passed means the next day, and an end time earlier than
+  the start means the day after the start (e.g. 23.00–0.30).
+- The schedule is shown in the status bar and can be removed. The computer
+  does not go to sleep before the scheduled start, but the app must stay
+  open; it warns about the schedule when closed.
+
+## Usage
+
+1. On first launch the app downloads the models (about 1.7 GB). If the
+   download fails, the files can be copied manually to the model folder
+   shown in the settings. A minute after launch the app checks in the
+   background whether Hugging Face has a newer version of the downloaded
+   models, and if so shows an update button. The update is downloaded fully
+   before the old model is replaced, and never during recording or
+   transcription.
+2. Choose the microphone and audio output (by default the devices Teams
+   uses) and the meeting mode: **Etäpalaveri** (remote meeting: Teams, Zoom,
+   Meet or a phone call; only you speak into the microphone) or
+   **Neuvotteluhuone** (conference room: a table microphone hears everyone
+   present, and they are separated as speakers). You can give the number of
+   speakers if you know it; when left empty it is detected automatically.
+   Optionally give the meeting a **title** (used in file names and the
+   heading of the text) and **participants** (comma-separated; written to
+   the text and used to help recognise names).
+3. Press record. Level meters show that sound is coming from both tracks; if
+   the microphone is silent for 30 seconds (or the loudspeakers for a minute
+   in a remote meeting), the status bar warns about it. The computer does
+   not go to sleep while recording.
+4. Press stop. Transcription runs in the background; a one-hour meeting
+   takes about 10–12 minutes (Whisper on the GPU and speaker separation on
+   the CPU in parallel). The status bar and taskbar icon show progress, and
+   the taskbar button flashes when the transcription is ready.
+5. The text is shown in the app and saved to the output folder (default
+   `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The
+   recording is kept next to it as a `nauhoitus.wav` file and can be
+   transcribed again with **Litteroi tiedosto…** (transcribe file). The same
+   button also transcribes audio files from elsewhere (MP3, M4A, WMA or
+   WAV).
+6. Review the text: underlined words highlighted in yellow were recognised
+   with low confidence. Double-click a line (or press Enter on it) to play
+   that part of the recording; **Esc** stops playback.
+
+Recommendation: use headphones. With laptop speakers the microphone also
+hears the other party, and the app removes the duplicate speech at text
+level, which is less reliable.
+
+## Development
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```bash
+dotnet test
+```
+
+Integration tests (`Category=Integration`) need the models and a Finnish
+test recording (a public podcast episode downloaded at test time). They are
+skipped if the models are missing. Download the models once with:
+
+```bash
+KAIKUKIRJURI_DOWNLOAD_MODELS=1 dotnet test --filter Category=Integration
+```
+
+Accuracy can be measured against a human-made reference transcript:
+
+```bash
+python tools/wer.py reference.txt transcript.txt
+```
+
+To release a new version, update `<Version>` in
+`src/Kaikukirjuri/Kaikukirjuri.csproj` and push a matching tag, e.g.
+`git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions builds the zip
+and creates the release.
+
+Bug reports and suggestions are welcome as
+[issues](https://github.com/Finn-ID/kaikukirjuri/issues) and pull requests.
+Report security issues privately, see [SECURITY.md](SECURITY.md).
+
+## Disclaimer
+
+Kaikukirjuri is provided "AS IS", without warranty of any kind. You use the
+app entirely at your own risk. Finn-ID Oy is not liable for any damage
+arising from the use of or inability to use the app, such as data loss,
+incorrect transcriptions or decisions made based on them. Finn-ID Oy does
+not provide support for the app and does not commit to maintaining it.
+
+You are responsible for making sure that recording and transcription are
+permitted: inform meeting participants about the recording and follow data
+protection law (e.g. the GDPR) when handling and storing recordings and
+transcripts. A transcription is machine-generated text that may contain
+errors; review it before use.
+
+## License
+
+[MIT](LICENSE) © 2026 Finn-ID Oy. The libraries the app uses and the models
+it downloads, with their licenses, are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The Finn-ID name and logo
+are not covered by the license.

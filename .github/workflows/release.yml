@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check that the tag matches the project version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src/Kaikukirjuri/Kaikukirjuri.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version>." }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - run: dotnet test Kaikukirjuri.slnx -c Release --filter "Category!=Integration"
+
+      - name: Publish self-contained build
+        run: dotnet publish src/Kaikukirjuri/Kaikukirjuri.csproj -c Release -r win-x64 --self-contained true -o out/Kaikukirjuri
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md, README.en.md out/Kaikukirjuri
+          $zip = "Kaikukirjuri-$env:VERSION-win-x64.zip"
+          Compress-Archive -Path out/Kaikukirjuri -DestinationPath $zip
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+          "ZIP=$zip" >> $env:GITHUB_ENV
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ env.ZIP }}
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME $env:ZIP SHA256SUMS.txt --title "Kaikukirjuri $env:VERSION" --generate-notes

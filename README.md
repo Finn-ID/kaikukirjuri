@@ -1,0 +1,188 @@
+# Kaikukirjuri
+
+Windows-sovellus, joka nauhoittaa yhdellä napilla valitun mikrofonin ja
+valitun äänilähdön (esim. Teams- tai Zoom-palaverin) erillisinä raitoina ja litteroi
+puheen suomeksi omalla koneella. Mikrofonin puhe merkitään puhujaksi
+**Minä** (neuvotteluhuonetilassa mikrofonin puhujat erotellaan: **Huone 1**
+…), kaiuttimista kuuluvat puhujat erotellaan (**Puhuja 1**,
+**Puhuja 2** …). Mitään ei lähetetä verkkoon mallien latausta lukuun
+ottamatta.
+
+**Suomi** | [English](README.en.md)
+
+[![CI](https://github.com/Finn-ID/kaikukirjuri/actions/workflows/ci.yml/badge.svg)](https://github.com/Finn-ID/kaikukirjuri/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Finn-ID/kaikukirjuri)](https://github.com/Finn-ID/kaikukirjuri/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Kaikukirjuri on syntynyt [Finn-ID Oy](https://www.finn-id.fi):n
+tekoälykehityksen sivutuotteena, ja se on julkaistu avoimena lähdekoodina
+kaikkien vapaaseen käyttöön.
+
+## Asennus
+
+1. Lataa uusin `Kaikukirjuri-<versio>-win-x64.zip`
+   [julkaisusivulta](https://github.com/Finn-ID/kaikukirjuri/releases/latest).
+2. Pura zip haluamaasi kansioon, esim. `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
+3. Käynnistä `Kaikukirjuri.exe`. Paketti sisältää .NET-ajonaikaisen
+   ympäristön, joten erillistä asennusta ei tarvita.
+
+Sovellusta ei ole allekirjoitettu koodiallekirjoitusvarmenteella, joten
+Windows SmartScreen voi varoittaa ensimmäisellä käynnistyksellä. Valitse
+**Lisätietoja** → **Suorita silti**. Paketin aitouden voi tarkistaa
+julkaisun `SHA256SUMS.txt`-tiedostosta tai komennolla
+`gh attestation verify <zip> --repo Finn-ID/kaikukirjuri`.
+
+Päivitys: lataa uusi zip ja korvaa kansion sisältö. Asetukset ja mallit
+säilyvät, koska ne tallentuvat käyttäjäprofiiliin.
+
+## Vaatimukset
+
+- Windows 11, x64
+- Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää).
+  Ilman sitä litterointi toimii prosessorilla, mutta noin viisi kertaa
+  hitaammin.
+- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+
+## Näkymät
+
+Sovellus avautuu **yksinkertaiseen näkymään**, jossa on vain mikrofonin,
+äänilähdön ja palaveritilan valinta sekä napit **Aloita nauhoitus**,
+**Päätä nauhoitus** ja **Ajasta**. Ennen ensimmäistä litterointia näkymä
+kertoo lyhyesti, miten sovellus toimii ja mitä laaja näkymä tuo lisää.
+Kun litterointi valmistuu, näkyviin tulee **Litterointi valmis** -kortti,
+jossa on napit **Näytä** (tuo tekstin näkyviin), **Kopioi leikepöydälle**
+ja **Avaa kansio**.
+
+Otsikkopalkin **Laajenna**-nappi tuo esiin koko käyttöliittymän (otsikko,
+osallistujat, puhujamäärä, tauko, puhujien nimeäminen, valmiin
+äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
+palauttaa suppean näkymän. Valittu näkymä muistetaan seuraavalla
+käynnistyksellä. Alla olevat ohjeet koskevat laajaa näkymää; yksinkertaisen
+näkymän napit toimivat samoin.
+
+## Ajastus
+
+**Ajasta** aloittaa ja lopettaa nauhoituksen itsestään annettuna
+kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
+
+- Alku ja loppu: nauhoitus alkaa ja päättyy annettuina aikoina, ja
+  litterointi käynnistyy lopuksi kuten Päätä nauhoitus -napista.
+- Pelkkä loppuaika: nauhoitus alkaa heti ja päättyy annettuna aikana.
+  Käynnissä olevalle nauhoitukselle annetaan vain loppuaika.
+- Mennyt kellonaika tarkoittaa seuraavaa päivää, ja alkua aikaisempi
+  loppuaika alkua seuraavaa päivää (esim. 23.00–0.30).
+- Ajastus näkyy tilarivillä, ja sen voi poistaa napista **Poista ajastus**.
+  Kone ei mene lepotilaan ennen ajastettua alkua, mutta sovelluksen pitää
+  olla auki; sulkiessa sovellus varoittaa ajastuksesta.
+
+## Käyttö
+
+1. Ensimmäisellä käynnistyksellä sovellus lataa mallit (noin 1,7 Gt). Jos
+   lataus ei onnistu, tiedostot voi kopioida käsin asetuksissa näkyvään
+   mallikansioon. Minuutti käynnistyksen jälkeen sovellus tarkistaa
+   taustalla, onko Hugging Facessa uudempi versio ladatuista malleista.
+   Jos on, tilarivillä näkyy nappi **Päivitä malli**. Päivitys ladataan
+   kokonaan ennen vanhan mallin korvaamista, eikä sitä tehdä kesken
+   nauhoituksen tai litteroinnin.
+2. Valitse mikrofoni ja äänilähtö (oletuksena Teamsin käyttämät laitteet)
+   ja palaveritila: **Etäpalaveri** (Teams, Zoom, Meet tai puhelu;
+   mikrofonissa puhut vain sinä) tai **Neuvotteluhuone** (pöytämikrofoni
+   kuulee kaikki paikalla olijat, ja heidät erotellaan puhujiksi
+   **Huone 1**, **Huone 2** …). Puhujamäärän voi antaa, jos se on tiedossa:
+   etäpalaverissa **Muita puhujia** (kaiuttimista kuuluvat, sinua ei
+   lasketa), neuvotteluhuoneessa **Puhujia huoneessa** (mikrofoniin
+   puhuvat, sinä mukaan lukien); tyhjänä määrä tunnistetaan
+   automaattisesti. Kenttien vieressä olevan ⓘ-kuvakkeen vihje kertoo,
+   mitä kenttään syötetään (hiirellä tai Tab-näppäimellä). Halutessasi
+   anna palaverin **Otsikko** (tulee tiedostonimiin ja tekstin
+   otsikkoriville) ja **Osallistujat** (pilkuilla eroteltuina; kirjataan
+   tekstiin ja auttavat nimien tunnistuksessa). Osallistujat ja sanasto
+   annetaan Whisperille yhteensä enintään 300 merkkinä, osallistujat
+   ensin; pitkän sanaston loppu jää pois.
+3. Paina **Nauhoita**. Tasopalkit näyttävät, että molemmilta raidoilta
+   tulee ääntä; jos mikrofoni on mykkä 30 sekuntia (tai etäpalaverissa
+   kaiuttimet minuutin), tilarivi huomauttaa siitä. Kone ei mene
+   lepotilaan nauhoituksen aikana.
+4. Paina **Pysäytä**. Litterointi valmistuu taustalla; tunnin palaveri vie
+   noin 10–12 minuuttia (Whisper näytönohjaimella ja puhujantunnistus prosessorilla rinnakkain).
+   Tilarivi ja tehtäväpalkin kuvake näyttävät puhe tekstiksi -vaiheen
+   edistymisen ja arvion sen kestosta; sen jälkeen voi vielä kestää
+   puhujien erottelu, josta tilarivi kertoo erikseen. Tehtäväpalkin
+   painike vilkkuu, kun litterointi on valmis.
+5. Teksti näkyy sovelluksessa ja tallentuu tallennuskansioon
+   (oletus `%USERPROFILE%\Kaikukirjuri`) nimellä
+   `2026-10-20 14-30 litterointi.txt`. Äänite säilyy viereen
+   `nauhoitus.wav`-tiedostona, ja sen voi litteroida uudelleen napista
+   **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
+   äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan
+   muiden puhujina, joten "Minä"-rivejä ei tule.
+6. Tarkista teksti: alleviivatut, keltaisella korostetut sanat Whisper
+   tunnisti epävarmasti (sanan jonkin osan todennäköisyys alle 0,5).
+   Hiiren vieminen korostetun sanan päälle kertoo, mistä on kyse.
+   Puheenvuororivi korostuu hiiren alla, ja sen vihje näyttää rivin
+   alkuajan. Kaksoisnapsauta riviä (tai paina rivillä Enter), niin kohta soi
+   äänitteestä valitulla äänilähdöllä; **Esc** tai punainen
+   **Pysäytä toisto** lopettaa. Toisto ei ole käytössä nauhoituksen aikana. Korostukset
+   eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle, ei
+   myöskään valitun tekstin Ctrl+C:llä.
+
+Suositus: käytä kuulokkeita. Läppärin kaiuttimilla mikrofoni kuulee myös
+toisen osapuolen, ja sovellus pudottaa päällekkäiset toistot tekstitasolla,
+mikä ei ole yhtä luotettavaa.
+
+## Kehitys
+
+Vaatii [.NET 10 SDK:n](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```bash
+dotnet test
+```
+
+Integraatiotestit (`Category=Integration`) tarvitsevat mallit ja
+suomenkielisen testiäänitteen. Ne ohittuvat, jos mallit puuttuvat. Mallit
+ladataan kerran:
+
+```bash
+KAIKUKIRJURI_DOWNLOAD_MODELS=1 dotnet test --filter Category=Integration
+```
+
+Tarkkuuden voi mitata ihmisen tekemää tekstivastinetta vasten:
+
+```bash
+python tools/wer.py tekstivastine.txt litterointi.txt
+```
+
+Ikoni generoidaan tiedostolla `tools/make_icon.py` (vaatii Pillow-kirjaston).
+
+Uusi versio julkaistaan päivittämällä `<Version>` tiedostossa
+`src/Kaikukirjuri/Kaikukirjuri.csproj` ja puskemalla vastaava tagi, esim.
+`git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions rakentaa zipin
+ja luo julkaisun.
+
+Muutosehdotukset ja vikailmoitukset ovat tervetulleita
+[issueina](https://github.com/Finn-ID/kaikukirjuri/issues) ja pull
+requesteina. Tietoturvaongelmista ilmoitetaan yksityisesti, katso
+[SECURITY.md](SECURITY.md).
+
+## Vastuuvapaus
+
+Kaikukirjuri tarjotaan sellaisenaan ("AS IS") ilman minkäänlaista takuuta.
+Sovelluksen käyttö on täysin omalla vastuullasi. Finn-ID Oy ei vastaa
+mistään sovelluksen käytöstä tai käyttökelvottomuudesta aiheutuvista
+vahingoista, kuten tietojen menetyksestä, virheellisistä litteroinneista
+tai niiden perusteella tehdyistä päätöksistä. Finn-ID Oy ei tarjoa
+sovellukselle tukea eikä sitoudu sen ylläpitoon.
+
+Käyttäjä vastaa itse siitä, että nauhoittaminen ja litterointi ovat
+sallittuja: kerro palaverin osallistujille nauhoituksesta ja noudata
+tietosuojalainsäädäntöä (esim. GDPR) nauhoitteiden ja tekstien
+käsittelyssä ja säilyttämisessä. Litterointi on konetekstiä, joka voi
+sisältää virheitä; tarkista se ennen käyttöä.
+
+## Lisenssi
+
+[MIT](LICENSE) © 2026 Finn-ID Oy. Sovelluksen käyttämät kirjastot ja sen
+lataamat mallit lisensseineen on lueteltu tiedostossa
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Finn-ID-nimi ja -logo
+eivät kuulu lisenssin piiriin.
+

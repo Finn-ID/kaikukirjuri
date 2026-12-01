@@ -1,0 +1,105 @@
+using Kaikukirjuri.Recording;
+using NAudio.Wave;
+
+namespace Kaikukirjuri.Tests;
+
+public class RecorderTests
+{
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Two_seconds_gives_stereo_16k_wav_with_equal_channels()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "ei äänilaitteita");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        using var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(2000);
+        var path = recorder.Stop(Path.Combine(dir, "t nauhoitus.wav"));
+
+        using var reader = new WaveFileReader(path);
+        Assert.Equal(2, reader.WaveFormat.Channels);
+        Assert.Equal(16000, reader.WaveFormat.SampleRate);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 1.5, 3.0);
+        Assert.InRange(recorder.SpeakerSeconds, recorder.MicrophoneSeconds - 0.3, recorder.MicrophoneSeconds + 0.3);
+        Assert.True(recorder.SpeakerSeconds > 1.5, $"kaiutinraita {recorder.SpeakerSeconds:F2} s");
+        Assert.Equal([path], Directory.GetFiles(dir, "*.wav"));
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Paused_time_is_left_out_of_both_tracks()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "ei äänilaitteita");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        using var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(1000);
+        recorder.Pause();
+        Assert.True(recorder.IsPaused);
+        Thread.Sleep(1000);
+        recorder.Resume();
+        Thread.Sleep(1000);
+        var path = recorder.Stop(Path.Combine(dir, "t nauhoitus.wav"));
+
+        using var reader = new WaveFileReader(path);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 1.5, 2.5);
+        Assert.InRange(recorder.Recorded.TotalSeconds, 1.5, 2.5);
+        Assert.InRange(recorder.SpeakerSeconds, recorder.MicrophoneSeconds - 0.3, recorder.MicrophoneSeconds + 0.3);
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Dispose_without_stop_removes_temporary_tracks()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "ei äänilaitteita");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(300);
+        recorder.Dispose();
+
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Dispose_after_failed_stop_keeps_temporary_tracks()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "ei äänilaitteita");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(300);
+        Assert.ThrowsAny<IOException>(() => recorder.Stop(@"Q:\ei-ole-olemassa\t nauhoitus.wav"));
+        recorder.Dispose();
+
+        Assert.Equal(2, Directory.GetFiles(dir, "*.wav").Length);
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Stop_can_be_retried_with_another_path_when_target_is_unavailable()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "ei äänilaitteita");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        using var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(500);
+
+        Assert.ThrowsAny<IOException>(() => recorder.Stop(@"Q:\ei-ole-olemassa\t nauhoitus.wav"));
+        var path = recorder.Stop(Path.Combine(dir, "t nauhoitus.wav"));
+
+        Assert.True(File.Exists(path));
+        Assert.Equal([path], Directory.GetFiles(dir, "*.wav"));
+    }
+}

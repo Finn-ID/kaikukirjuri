@@ -1,0 +1,244 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Kaikukirjuri.Transcription;
+
+/// <summary>
+/// Yhdistää mikrofoni- ja kaiutinraitojen litteroinnit yhdeksi puhujittain merkityksi tekstiksi.
+/// Puhdasta logiikkaa ilman ääni- tai mallikirjastoja.
+/// </summary>
+public static partial class TranscriptBuilder
+{
+    public const string Me = "Minä";
+    public const string Others = "Muut";
+
+    /// <summary>Kaiutinraidan puhujien tunnisteen alku: "Puhuja 1", "Puhuja 2"…</summary>
+    public const string RemoteSpeaker = "Puhuja";
+
+    /// <summary>Neuvotteluhuoneen mikrofoniraidan puhujien tunnisteen alku ("Huone 1"…) ja nimi, jos puhujia ei eroteltu.</summary>
+    public const string Room = "Huone";
+
+    /// <summary>
+    /// Nimeää raidan puheenvuorot puhujantunnistuksen jaksojen mukaan ("Puhuja 1", "Puhuja 2"…).
+    /// Valitaan eniten päällekkäinen jakso; jos mikään ei leikkaa, ajallisesti lähin; ilman jaksoja <paramref name="fallback"/>.
+    /// </summary>
+    /// <param name="label">Tunnisteen alku, esim. "Puhuja" tai "Huone".</param>
+    /// <example>
+    /// <code>
+    /// AssignSpeakers(micTrack, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room); // "Huone 1", "Huone 2"…
+    /// </code>
+    /// </example>
+    public static List<Utterance> AssignSpeakers(IReadOnlyList<Utterance> track, IReadOnlyList<SpeakerSpan> spans, string label = RemoteSpeaker, string fallback = Others) =>
+        [.. track.Select(u => u with { Speaker = spans.Count == 0 ? fallback : $"{label} {ClosestSpan(u, spans).Speaker + 1}" })];
+
+    /// <summary>
+    /// Poistaa puheenvuorot, jotka koostuvat pelkästään Whisperin tunnetuista keksityistä fraaseista
+    /// ("Kiitos kun katsoit!", "Tekstitys: …"). Ne syntyvät hiljaisuuteen tai kohinaan, eivät puheesta.
+    /// Tavallinen "Kiitos." säilyy.
+    /// </summary>
+    public static List<Utterance> RemoveHallucinations(IReadOnlyList<Utterance> utterances) =>
+        [.. utterances.Where(u => !IsHallucination(u.Text))];
+
+    private static bool IsHallucination(string text)
+    {
+        var sentences = Sentence().Matches(UncertainWords.Clean(text)).Select(m => m.Value.Trim()).Where(s => Words(s).Length > 0).ToList();
+        return sentences.Count > 0 && sentences.All(s =>
+            s.StartsWith(SubtitleCredit, StringComparison.OrdinalIgnoreCase) || HallucinatedPhrases.Contains(string.Join(' ', Words(s))));
+    }
+
+    /// <summary>
+    /// Supistaa toistosilmukat: kun sama vähintään kahden sanan lause tai lauseke toistuu peräkkäin vähintään
+    /// neljästi, siitä jää yksi. Aito puheen toisto ("Ihan hyvä, ihan hyvä, ihan hyvä") jää yleensä kolmeen,
+    /// Whisperin silmukka jatkuu pidempään. Ajetaan yhdistettyihin kappaleisiin, jolloin myös peräkkäiset saman
+    /// puhujan pätkät tulevat käsitellyiksi.
+    /// </summary>
+    public static List<Utterance> CollapseRepeats(IReadOnlyList<Utterance> utterances) =>
+        [.. utterances.Select(u => u with { Text = CollapseRepeats(u.Text) })];
+
+    /// <summary>
+    /// Supistaa yhden tekstin toistosilmukat; teksti ilman toistoja palautetaan sellaisenaan.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// CollapseRepeats("Hei. Mennään eteenpäin. Mennään eteenpäin. Mennään eteenpäin. Mennään eteenpäin.") // "Hei. Mennään eteenpäin."
+    /// </code>
+    /// </example>
+    internal static string CollapseRepeats(string text)
+    {
+        var clauses = Clause().Matches(text).Select(m => m.Value.Trim()).Where(c => c.Length > 0).ToList();
+        var result = new List<string>();
+        var collapsed = false;
+        for (var i = 0; i < clauses.Count;)
+        {
+            var key = Words(clauses[i]);
+            var run = 1;
+            while (i + run < clauses.Count && Words(clauses[i + run]).SequenceEqual(key)) run++;
+            if (run >= MinRepeats && key.Length >= MinRepeatWords)
+            {
+                var last = clauses[i + run - 1];
+                result.Add(clauses[i].TrimEnd(ClauseEnds) + last[last.TrimEnd(ClauseEnds).Length..]);
+                collapsed = true;
+            }
+            else
+                result.AddRange(clauses.GetRange(i, run));
+            i += run;
+        }
+        return collapsed ? string.Join(' ', result) : text;
+    }
+
+    /// <summary>
+    /// Pudottaa mikrofonipätkät, jotka ovat kaiuttimista kuuluneen puheen kaikua: ajallisesti päällekkäinen
+    /// kaiutinpätkä, jonka sanoista riittävän suuri osuus on samoja. Lyhyt vastaus ("Joo.") pudotetaan vain,
+    /// jos teksti on täsmälleen sama, jotta oikeat lyhyet repliikit eivät katoa toisen pidemmän lauseen sisään.
+    /// </summary>
+    public static List<Utterance> RemoveEcho(IReadOnlyList<Utterance> mic, IReadOnlyList<Utterance> speakers, double threshold = EchoThreshold) =>
+        [.. mic.Where(m => !speakers.Any(s => Overlap(m, s) > TimeSpan.Zero && IsEcho(m.Text, s.Text, threshold)))];
+
+    private static bool IsEcho(string micText, string speakerText, double threshold)
+    {
+        var micWords = Words(micText);
+        var speakerWords = Words(speakerText);
+        if (micWords.Length < MinEchoWords)
+            return micWords.SequenceEqual(speakerWords);
+        return WordSimilarity(micWords, speakerWords) >= threshold;
+    }
+
+    /// <summary>
+    /// Järjestää molempien raitojen puheenvuorot alkuajan mukaan ja yhdistää peräkkäiset saman puhujan vuorot kappaleiksi.
+    /// </summary>
+    public static List<Utterance> Merge(IReadOnlyList<Utterance> mic, IReadOnlyList<Utterance> speakers)
+    {
+        var merged = new List<Utterance>();
+        foreach (var next in mic.Concat(speakers).OrderBy(u => u.Start))
+        {
+            if (merged.Count > 0 && merged[^1].Speaker == next.Speaker)
+                merged[^1] = merged[^1] with { End = next.End, Text = $"{merged[^1].Text} {next.Text}" };
+            else
+                merged.Add(next);
+        }
+        return merged;
+    }
+
+    /// <summary>
+    /// Muotoilee tekstitiedoston sisällön: otsikkorivi, valinnainen osallistujarivi, tyhjä rivi ja rivit
+    /// "[hh:mm:ss] Puhuja: teksti" CRLF-rivinvaihdoin. Otsikko korvaa otsikkorivin alun "Kaikukirjuri".
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Viikkopalaveri – nauhoitus 20.10.2026 klo 14:30, kesto 47 min
+    /// Osallistujat: Matti, Liisa
+    ///
+    /// [00:00:05] Minä: Terve, kuuluuko hyvin?
+    /// </code>
+    /// </example>
+    public static string Format(IReadOnlyList<Utterance> utterances, DateTime startedAt, TimeSpan duration, string? title = null, string? participants = null)
+    {
+        var text = new StringBuilder();
+        var heading = string.IsNullOrWhiteSpace(title) ? "Kaikukirjuri" : title.Trim();
+        text.Append(CultureInfo.InvariantCulture, $"{heading} – nauhoitus {startedAt:d.M.yyyy} klo {startedAt:HH:mm}, kesto {(int)Math.Round(duration.TotalMinutes)} min\r\n");
+        if (Participants(participants) is { } names)
+            text.Append($"Osallistujat: {names}\r\n");
+        text.Append("\r\n");
+        foreach (var u in utterances)
+            text.Append(CultureInfo.InvariantCulture, $"[{u.Start:hh\\:mm\\:ss}] {u.Speaker}: {u.Text}\r\n");
+        return text.ToString();
+    }
+
+    /// <summary>Puhujanimet valmiista tekstistä esiintymisjärjestyksessä ("Minä", "Puhuja 1" …).</summary>
+    public static List<string> Speakers(string transcript) =>
+        [.. SpeakerLine().Matches(transcript).Select(m => m.Groups["speaker"].Value).Distinct()];
+
+    /// <summary>
+    /// Korvaa puhujanimet valmiin tekstin riveillä annetun kartan mukaan ("Puhuja 1" → "Matti").
+    /// Vain rivin alun "[hh:mm:ss] Nimi:" muutetaan, ei puheen sisältöä.
+    /// </summary>
+    public static string RenameSpeakers(string transcript, IReadOnlyDictionary<string, string> names) =>
+        SpeakerLine().Replace(transcript, m =>
+            names.TryGetValue(m.Groups["speaker"].Value, out var name) && !string.IsNullOrWhiteSpace(name)
+                ? $"{m.Groups["time"].Value}{name.Trim()}:"
+                : m.Value);
+
+    /// <summary>
+    /// Puheenvuororivin alkuaika äänitteessä rivin alun aikaleimasta; muu rivi (otsikko, tyhjä) antaa null.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// LineStart("[01:02:03] Minä: Terve") // 01:02:03
+    /// </code>
+    /// </example>
+    public static TimeSpan? LineStart(string line)
+    {
+        var match = SpeakerLine().Match(line);
+        return match.Success && TimeSpan.TryParseExact(match.Groups["time"].Value.Trim('[', ']', ' '), @"hh\:mm\:ss", CultureInfo.InvariantCulture, out var start)
+            ? start
+            : null;
+    }
+
+    /// <summary>
+    /// Siistii pilkuilla erotellun osallistujalistan muotoon "Matti, Liisa"; tyhjä lista antaa null.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Participants(" Matti ,, Liisa ") // "Matti, Liisa"
+    /// </code>
+    /// </example>
+    public static string? Participants(string? participants)
+    {
+        var names = (participants ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return names.Length == 0 ? null : string.Join(", ", names);
+    }
+
+    [GeneratedRegex(@"^(?<time>\[\d\d:\d\d:\d\d\] )(?<speaker>[^:\r\n]+):", RegexOptions.Multiline)]
+    private static partial Regex SpeakerLine();
+
+    [GeneratedRegex(@".+?(?:[.!?…]+|$)", RegexOptions.Singleline)]
+    private static partial Regex Sentence();
+
+    [GeneratedRegex(@".+?(?:[.!?,…]+|$)", RegexOptions.Singleline)]
+    private static partial Regex Clause();
+
+    private static SpeakerSpan ClosestSpan(Utterance u, IReadOnlyList<SpeakerSpan> spans)
+    {
+        var best = spans.MaxBy(s => Overlap(u, s));
+        return Overlap(u, best) > TimeSpan.Zero ? best : spans.MinBy(s => (Midpoint(s.Start, s.End) - Midpoint(u.Start, u.End)).Duration());
+    }
+
+    private static TimeSpan Overlap(Utterance u, SpeakerSpan s) => Overlap(u.Start, u.End, s.Start, s.End);
+    private static TimeSpan Overlap(Utterance a, Utterance b) => Overlap(a.Start, a.End, b.Start, b.End);
+
+    private static TimeSpan Overlap(TimeSpan aStart, TimeSpan aEnd, TimeSpan bStart, TimeSpan bEnd)
+    {
+        var overlap = (aEnd < bEnd ? aEnd : bEnd) - (aStart > bStart ? aStart : bStart);
+        return overlap > TimeSpan.Zero ? overlap : TimeSpan.Zero;
+    }
+
+    private static TimeSpan Midpoint(TimeSpan start, TimeSpan end) => start + (end - start) / 2;
+
+    /// <summary>
+    /// Osuus mikrofonipätkän sanoista, jotka esiintyvät myös vertailutekstissä (0–1).
+    /// </summary>
+    private static double WordSimilarity(string[] micWords, string[] otherWords)
+    {
+        if (micWords.Length == 0) return 0;
+        var other = otherWords.ToHashSet();
+        return (double)micWords.Count(other.Contains) / micWords.Length;
+    }
+
+    private static string[] Words(string text) =>
+        NonWordCharacters().Replace(text.ToLowerInvariant(), " ").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    [GeneratedRegex("[^a-zåäö0-9 ]+")]
+    private static partial Regex NonWordCharacters();
+
+    private const double EchoThreshold = 0.8;
+    private const int MinEchoWords = 3;
+    private const int MinRepeats = 4;
+    private const int MinRepeatWords = 2;
+    private const string SubtitleCredit = "Tekstitys:";
+    private static readonly char[] ClauseEnds = ['.', '!', '?', ',', '…', ' '];
+
+    /// <summary>Whisperin suomenkielisistä tekstityksistä oppimat lopputekstit, normalisoituina (pienet kirjaimet, ei välimerkkejä).</summary>
+    private static readonly HashSet<string> HallucinatedPhrases =
+        ["kiitos kun katsoit", "kiitos kun katsoitte", "kiitos katsomisesta", "suomenkieliset tekstit", "tilaa kanava"];
+}

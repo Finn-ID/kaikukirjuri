@@ -1,0 +1,65 @@
+"""Piirtää Kaikukirjurin käynnistysikonin ja tallentaa sen monikokoisena .ico-tiedostona.
+
+Käyttö: python tools/make_icon.py
+Tulos:  src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) ja esikatselu .png
+
+Aihe: kaiku muuttuu tekstiksi. Vasemmalta lähtevät kolme kaiun kaarta jatkuvat
+oikealle tekstiriveinä, joiden pituus lyhenee kuin kappaleen lopussa.
+Pohja on Windows 11:n pyöristetty neliö syvänsinisellä liukuvärillä.
+"""
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+
+def main():
+    image = draw_icon(1024)
+    output = Path(__file__).resolve().parent.parent / "src" / "Kaikukirjuri" / "Assets" / "kaikukirjuri.ico"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output, sizes=[(s, s) for s in ICON_SIZES])
+    image.resize((256, 256), Image.LANCZOS).save(output.with_suffix(".png"))
+    print(f"kirjoitettu {output}")
+
+
+def draw_icon(size):
+    image = draw_background(size)
+    draw = ImageDraw.Draw(image)
+    draw_echo_lines(draw, size)
+    return image
+
+
+def draw_background(size):
+    """Pyöristetty neliö, jonka väri liukuu vasemmasta yläkulmasta oikeaan alakulmaan."""
+    gradient = Image.new("RGBA", (size, size))
+    top_left, bottom_right = (24, 52, 120, 255), (37, 116, 196, 255)
+    pixels = gradient.load()
+    for y in range(size):
+        for x in range(size):
+            t = (x + y) / (2 * (size - 1))
+            pixels[x, y] = tuple(round(top_left[i] + (bottom_right[i] - top_left[i]) * t) for i in range(4))
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, size - 1, size - 1], radius=round(size * 0.22), fill=255)
+    background = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    background.paste(gradient, mask=mask)
+    return background
+
+
+def draw_echo_lines(draw, size):
+    """Vasemmalla äänilähde ja kaksi haalenevaa kaikukaarta, oikealla kolme tekstiriviä kuin kappale."""
+    u = size / 1024
+    origin_x, origin_y = 210 * u, 512 * u
+    stroke = round(68 * u)
+    white = (255, 255, 255, 255)
+    draw.ellipse([origin_x - 48 * u, origin_y - 48 * u, origin_x + 48 * u, origin_y + 48 * u], fill=white)
+    for radius, alpha in ((135, 230), (235, 150)):
+        r = radius * u
+        draw.arc([origin_x - r, origin_y - r, origin_x + r, origin_y + r], start=-52, end=52, fill=(255, 255, 255, alpha), width=stroke)
+    for y, line_end in ((382, 840), (512, 840), (642, 690)):
+        draw.rounded_rectangle([500 * u, (y * u) - stroke / 2, line_end * u, (y * u) + stroke / 2], radius=stroke / 2, fill=white)
+
+
+ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+
+if __name__ == "__main__":
+    main()

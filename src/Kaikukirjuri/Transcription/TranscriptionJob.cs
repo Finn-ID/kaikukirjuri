@@ -1,0 +1,279 @@
+using System.IO;
+using System.Text;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace Kaikukirjuri.Transcription;
+
+/// <summary>
+/// Litteroi nauhoitetun stereo-WAV:n (vasen = mikrofoni, oikea = kaiuttimet) tekstitiedostoksi tallennuskansioon.
+/// Vaiheet: puheen tunnistus, mikrofoni ja kaiuttimet (edistyminen prosentteina), puhujat, yhdistäminen
+/// (keksittyjen fraasien ja toistosilmukoiden poisto), tallennus. Ajot jonotetaan, jotta näytönohjaimella
+/// on kerrallaan yksi Whisper-ajo. Ulkoinen äänitiedosto (esim. MP3) litteroidaan kokonaan kaiutinraitana.
+/// Neuvotteluhuonetilassa myös mikrofoniraidan puhujat erotellaan.
+/// Tekstitiedoston nimi johdetaan äänitteen nimestä ("… nauhoitus (2).wav" → "… litterointi (2).txt",
+/// "palaveri.mp3" → "palaveri litterointi.txt"), jotta äänite ja teksti kuuluvat yhteen.
+/// </summary>
+/// <example>
+/// <code>
+/// var (text, path) = await TranscriptionJob.RunAsync(wavPath, startedAt, new TranscriptionOptions(null, outputFolder), progress, ct);
+/// </code>
+/// </example>
+public static class TranscriptionJob
+{
+    /// <param name="fraction">Whisper-vaiheen edistyminen 0–1 (esim. tehtäväpalkin edistymispalkkiin); valinnainen.</param>
+    /// <returns>
+    /// Teksti näkymää varten, jossa epävarmat sanat on merkitty <see cref="UncertainWords"/>-merkeillä, ja
+    /// tallennetun tiedoston polku; tiedostossa on sama teksti ilman merkkejä.
+    /// </returns>
+    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null)
+    {
+        if (Queue.CurrentCount == 0)
+            status.Report("Odottaa vuoroaan: edellinen litterointi on kesken");
+        await Queue.WaitAsync(ct);
+        try
+        {
+            var (microphone, speakers) = ReadAudio(wavPath);
+            var duration = TimeSpan.FromSeconds((double)speakers.Length / SampleRate);
+            if (duration < MinimumDuration)
+                return await WriteAsync(wavPath, options.OutputFolder, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, ct);
+
+            var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
+            // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
+            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, options.SpeakerCount, status), ct);
+
+            using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
+            status.Report("Litteroi… etsitään puhetta");
+            var micSpeech = await transcriber.DetectSpeechAsync(microphone, ct);
+            var speakerSpeech = await transcriber.DetectSpeechAsync(speakers, ct);
+            var report = ProgressReporter(SpeechDuration(micSpeech) + SpeechDuration(speakerSpeech), status, fraction);
+            var micDuration = SpeechDuration(micSpeech);
+            var mine = await transcriber.TranscribeAsync(microphone, micSpeech, room ? TranscriptBuilder.Room : TranscriptBuilder.Me, report, ct);
+            var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
+
+            if (!diarization.IsCompleted)
+                status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
+            var (micSpans, speakerSpans) = await diarization;
+
+            status.Report("Litteroi… yhdistetään");
+            mine = TranscriptBuilder.RemoveHallucinations(mine);
+            theirs = TranscriptBuilder.AssignSpeakers(TranscriptBuilder.RemoveHallucinations(theirs), speakerSpans);
+            if (room)
+                mine = TranscriptBuilder.AssignSpeakers(mine, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room);
+            mine = TranscriptBuilder.RemoveEcho(mine, theirs);
+            var merged = TranscriptBuilder.CollapseRepeats(TranscriptBuilder.Merge(mine, theirs));
+            var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
+
+            status.Report("Litteroi… tallennetaan");
+            return await WriteAsync(wavPath, options.OutputFolder, text, ct);
+        }
+        finally
+        {
+            Queue.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whisperin vihje: ensin osallistujat, sitten sanasto, pilkuilla eroteltuina; molempien puuttuessa null.
+    /// Liian pitkästä vihjeestä whisper.cpp pitää vain lopun, joten vihje katkaistaan itse kokonaisiin termeihin
+    /// niin, että osallistujat ja sanaston alku säilyvät.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Prompt("Matti, Liisa", "Finn-ID, WMS") // "Matti, Liisa, Finn-ID, WMS"
+    /// </code>
+    /// </example>
+    internal static string? Prompt(string? participants, string? vocabulary)
+    {
+        var prompt = new StringBuilder();
+        foreach (var term in Terms(participants).Concat(Terms(vocabulary)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var separator = prompt.Length == 0 ? "" : ", ";
+            if (prompt.Length + separator.Length + term.Length > MaxPromptLength)
+                break;
+            prompt.Append(separator).Append(term);
+        }
+        return prompt.Length == 0 ? null : prompt.ToString();
+    }
+
+    private static string[] Terms(string? list) =>
+        (list ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    private static TimeSpan SpeechDuration(IEnumerable<(TimeSpan Start, TimeSpan End)> spans) =>
+        spans.Aggregate(TimeSpan.Zero, (sum, s) => sum + (s.End - s.Start));
+
+    /// <summary>Palauttaa funktion, joka muuntaa käsitellyn puheen keston prosentiksi ja aika-arvioksi tilariville.</summary>
+    private static Action<TimeSpan> ProgressReporter(TimeSpan totalSpeech, IProgress<string> status, IProgress<double>? fraction)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        return processed =>
+        {
+            status.Report(TranscriptionProgress.Describe(processed, totalSpeech, clock.Elapsed));
+            fraction?.Report(TranscriptionProgress.Fraction(processed, totalSpeech));
+        };
+    }
+
+    private static async Task<(string Text, string Path)> WriteAsync(string wavPath, string outputFolder, string text, CancellationToken ct)
+    {
+        Directory.CreateDirectory(outputFolder);
+        var path = OutputFiles.NextFreePath(outputFolder, TextFileName(wavPath));
+        await File.WriteAllTextAsync(path, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
+        return (text, path);
+    }
+
+    /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; muu nimi saa päätteen " litterointi".</summary>
+    /// <remarks>Vain viimeinen " nauhoitus" vaihdetaan, jotta sama sana otsikossa säilyy.</remarks>
+    private static string TextFileName(string wavPath)
+    {
+        var stem = Path.GetFileNameWithoutExtension(wavPath);
+        var at = stem.LastIndexOf(RecordingSuffix, StringComparison.Ordinal);
+        return (at < 0 ? stem + TranscriptSuffix : stem[..at] + TranscriptSuffix + stem[(at + RecordingSuffix.Length)..]) + ".txt";
+    }
+
+    /// <summary>
+    /// Erottelee puhujat peräkkäin prosessorilla: neuvotteluhuoneessa ensin mikrofoniraita, sitten kaiutinraita.
+    /// Annettu puhujamäärä koskee neuvotteluhuoneessa mikrofoniraitaa (käyttäjä mukaan lukien) ja muuten kaiutinraitaa
+    /// (käyttäjää ei lasketa); toinen tunnistetaan automaattisesti.
+    /// </summary>
+    private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? speakerCount, IProgress<string> status) =>
+        room
+            ? (DiarizeOrEmpty(microphone, speakerCount, status), DiarizeOrEmpty(speakers, null, status))
+            : ([], DiarizeOrEmpty(speakers, speakerCount, status));
+
+    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? speakerCount, IProgress<string> status)
+    {
+        try
+        {
+            using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, speakerCount: speakerCount);
+            return diarizer.Diarize(speakers);
+        }
+        catch (Exception e)
+        {
+            status.Report($"Puhujia ei eroteltu: {e.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Lukee äänitteen mikrofoni- ja kaiutinraidoiksi. Sovelluksen oma äänite (2-kanavainen 16 kHz:n WAV) jaetaan
+    /// kanaviin; muu tiedosto (MP3, M4A, WMA, muunlainen WAV) on ulkoinen äänite, joka miksataan monoksi 16 kHz:iin
+    /// ja käsitellään kokonaan kaiutinraitana, jolloin mikrofoniraita on tyhjä ja puhujat erotellaan puhujantunnistuksella.
+    /// </summary>
+    internal static (float[] Microphone, float[] Speakers) ReadAudio(string path) =>
+        IsOwnRecording(path) ? ReadStereo(path) : ([], ReadMono16k(path));
+
+    private static bool IsOwnRecording(string path)
+    {
+        try
+        {
+            using var reader = new WaveFileReader(path);
+            return reader.WaveFormat.Channels == 2 && reader.WaveFormat.SampleRate == SampleRate;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Dekoodaa tiedoston Windowsin koodekeilla, miksaa kanavat monoksi ja resamploi 16 kHz:iin.</summary>
+    private static float[] ReadMono16k(string path)
+    {
+        using var reader = new MediaFoundationReader(path);
+        var resampled = new WdlResamplingSampleProvider(MixToMono(reader.ToSampleProvider()), SampleRate);
+        var samples = new List<float>((int)(reader.TotalTime.TotalSeconds * SampleRate) + SampleRate);
+        var buffer = new float[SampleRate];
+        int read;
+        while ((read = resampled.Read(buffer)) > 0)
+            samples.AddRange(buffer.AsSpan(0, read));
+        return [.. samples];
+    }
+
+    /// <summary>Miksaa stereon monoksi puoliksi kummastakin kanavasta; useammasta kanavasta otetaan vain ensimmäinen.</summary>
+    internal static ISampleProvider MixToMono(ISampleProvider source) =>
+        source.WaveFormat.Channels switch
+        {
+            1 => source,
+            2 => source.ToMono(),
+            _ => new MultiplexingSampleProvider([source], 1),
+        };
+
+    internal static (float[] Left, float[] Right) ReadStereo(string wavPath)
+    {
+        using var reader = new WaveFileReader(wavPath);
+        if (reader.WaveFormat.Channels != 2 || reader.WaveFormat.SampleRate != SampleRate)
+            throw new InvalidDataException($"Odotettiin 2-kanavaista {SampleRate} Hz:n WAV-tiedostoa, saatiin {reader.WaveFormat.Channels} kanavaa, {reader.WaveFormat.SampleRate} Hz.");
+        var frames = (int)reader.SampleCount;
+        var left = new float[frames];
+        var right = new float[frames];
+        var buffer = new float[2 * 4096];
+        var sampleProvider = reader.ToSampleProvider();
+        var frame = 0;
+        int read;
+        while ((read = sampleProvider.Read(buffer)) > 0)
+            for (var i = 0; i + 1 < read && frame < frames; i += 2, frame++)
+            {
+                left[frame] = buffer[i];
+                right[frame] = buffer[i + 1];
+            }
+        return (left, right);
+    }
+
+    private static readonly SemaphoreSlim Queue = new(1, 1);
+    private static readonly TimeSpan MinimumDuration = TimeSpan.FromSeconds(1);
+    private const string TooShortNote = "Nauhoitus on liian lyhyt litteroitavaksi.\r\n";
+    private const string RecordingSuffix = " nauhoitus";
+    private const string TranscriptSuffix = " litterointi";
+    private const int SampleRate = 16000;
+    // shortcut: whisper.cpp käyttää vihjeestä enintään n_text_ctx/2 = 224 tokenia, ja Whisper.net ei tarjoa tokenisointia,
+    // joten raja on merkkeinä (suomi ääkkösineen n. 1,5–3 merkkiä/token). Päivitetään tokenipohjaiseksi, jos Whisper.net
+    // saa tokenisointirajapinnan tai vihjeen termejä huomataan katoavan.
+    private const int MaxPromptLength = 300;
+}
+
+/// <summary>
+/// Litterointiajon asetukset: Whisper-mallin polku (null = oletus), tekstitiedoston tallennuskansio,
+/// valinnainen sanasto Whisperille vihjeeksi, puhujien määrä (null = tunnistetaan automaattisesti; koskee
+/// etäpalaverissa kaiutinraitaa ja neuvotteluhuoneessa mikrofoniraitaa), palaveritila sekä palaverin
+/// valinnainen otsikko ja pilkuilla eroteltu osallistujalista (otsakkeeseen ja Whisperin vihjeeseen).
+/// </summary>
+public sealed record TranscriptionOptions(
+    string? WhisperModelPath,
+    string OutputFolder,
+    string? Vocabulary = null,
+    int? SpeakerCount = null,
+    MeetingMode Mode = MeetingMode.Remote,
+    string? Title = null,
+    string? Participants = null);
+
+/// <summary>
+/// Palaverin tyyppi. Etäpalaveri (Remote; Teams, Zoom, Meet, puhelu): mikrofonissa puhuu vain käyttäjä
+/// ("Minä"), muut kuuluvat kaiuttimista. Neuvotteluhuone (Room): pöytämikrofoni kuulee kaikki paikalla
+/// olijat, joten myös mikrofoniraidan puhujat erotellaan ("Huone 1", "Huone 2"…).
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(MeetingModeJsonConverter))]
+public enum MeetingMode
+{
+    Remote,
+    Room,
+}
+
+/// <summary>
+/// Tallentaa palaveritilan nimenä ("Remote", "Room"). Aiempien versioiden nimi "Teams" luetaan etäpalaveriksi,
+/// jotta vanha asetustiedosto säilyy. Tuntematon arvo antaa JsonExceptionin.
+/// </summary>
+internal sealed class MeetingModeJsonConverter : System.Text.Json.Serialization.JsonConverter<MeetingMode>
+{
+    public override MeetingMode Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    {
+        var name = reader.TokenType == System.Text.Json.JsonTokenType.String ? reader.GetString() : null;
+        if (name == LegacyRemoteName) return MeetingMode.Remote;
+        return Enum.TryParse<MeetingMode>(name, out var mode) && Enum.IsDefined(mode)
+            ? mode
+            : throw new System.Text.Json.JsonException($"Tuntematon palaveritila: {name}");
+    }
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, MeetingMode value, System.Text.Json.JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
+
+    private const string LegacyRemoteName = "Teams";
+}
