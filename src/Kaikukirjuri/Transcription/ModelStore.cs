@@ -61,15 +61,15 @@ public static class ModelStore
         await DownloadIfMissingAsync(http, VadUrl, VadPath, progress, ct);
     }
 
-    // shortcut: puhujaupotusmalli (GitHub-julkaisu) ei ole mukana, koska sen asset-tiedoissa digest on null ja ETag on Azure-blobin läpinäkymätön versio; lisätään, jos julkaisu saa sha256-digestin.
     /// <summary>
-    /// Mallikansiossa olevat mallit, joiden lähde kertoo tiedoston sha256-tunnisteen (Hugging Face):
-    /// katalogin Whisper-mallit sekä VAD- ja segmentointimalli.
+    /// Downloaded models whose source publishes the file's sha256: the catalogue's Whisper models and the VAD and
+    /// segmentation models (Hugging Face), and the speaker embedding model (GitHub release asset digest).
     /// </summary>
     public static IReadOnlyList<ModelFile> UpdatableModels() =>
         WhisperModels.Select(m => new ModelFile(PathOf(m), m.Url))
             .Append(new ModelFile(VadPath, VadUrl))
             .Append(new ModelFile(SegmentationPath, SegmentationUrl))
+            .Append(new ModelFile(EmbeddingPath, EmbeddingUrl))
             .Where(m => File.Exists(m.Path))
             .ToList();
 

@@ -34,6 +34,40 @@ public class ModelUpdatesTests : IDisposable
     }
 
     [Fact]
+    public void GitHub_release_download_url_maps_to_release_api_and_asset_name()
+    {
+        var asset = ModelUpdates.GitHubReleaseAssetOf(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_campplus.onnx");
+
+        Assert.Equal(new GitHubReleaseAsset("https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/speaker-recongition-models", "3dspeaker_campplus.onnx"), asset);
+    }
+
+    [Theory]
+    [InlineData("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin")]
+    [InlineData("https://github.com/k2-fsa/sherpa-onnx/blob/master/README.md")]
+    [InlineData("not a url")]
+    public void Other_urls_are_not_github_release_assets(string url) =>
+        Assert.Null(ModelUpdates.GitHubReleaseAssetOf(url));
+
+    [Fact]
+    public void Digest_of_the_named_asset_is_read_from_release_json()
+    {
+        const string json = $$"""
+            {"tag_name":"models","assets":[
+              {"name":"other.onnx","digest":"sha256:{{OtherSha}}"},
+              {"name":"wanted.onnx","digest":"sha256:{{UpperSha}}"},
+              {"name":"no-digest.onnx","digest":null},
+              {"name":"md5.onnx","digest":"md5:0123"}]}
+            """;
+
+        Assert.Equal(Sha, ModelUpdates.Sha256FromGitHubRelease(json, "wanted.onnx"));
+        Assert.Null(ModelUpdates.Sha256FromGitHubRelease(json, "no-digest.onnx"));
+        Assert.Null(ModelUpdates.Sha256FromGitHubRelease(json, "md5.onnx"));
+        Assert.Null(ModelUpdates.Sha256FromGitHubRelease(json, "missing.onnx"));
+        Assert.Null(ModelUpdates.Sha256FromGitHubRelease("""{"message":"Not Found"}""", "wanted.onnx"));
+    }
+
+    [Fact]
     public async Task Missing_sidecar_is_computed_once_and_saved()
     {
         var model = WriteModel("malli");
@@ -82,5 +116,7 @@ public class ModelUpdatesTests : IDisposable
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private const string Sha = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
+    private const string UpperSha = "1FC70F774D38EB169993AC391EEA357EF47C88757EF72EE5943879B7E8E2BC69";
+    private const string OtherSha = "e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25";
     private readonly string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kaikukirjuri-tests", Guid.NewGuid().ToString("N"))).FullName;
 }
