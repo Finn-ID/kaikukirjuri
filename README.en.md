@@ -52,6 +52,26 @@ and models are kept because they are stored in the user profile.
   Without it transcription runs on the CPU, about five times slower.
 - About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
 
+## AI models
+
+All models run on your own computer. The app downloads them on first launch
+and offers updates later, but no audio or text is sent anywhere.
+
+| Model | What it does |
+|---|---|
+| [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Turns speech into Finnish text. The settings also offer Finnish-NLP's model fine-tuned for Finnish and the full-size large-v3. |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Detects where the recording contains speech, so Whisper only processes speech and does not invent text for silence. |
+| [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Splits the loudspeaker track (the microphone track in conference room mode) into segments where one person speaks. |
+| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Computes a voice fingerprint for each segment. Similar fingerprints are grouped into the same speaker (Puhuja 1, Puhuja 2 …). |
+
+The microphone and loudspeakers are recorded as separate tracks, so your own
+speech is labelled Minä (Me) without speaker recognition. Whisper runs on
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (on the GPU through
+Vulkan) and speaker separation on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+on the CPU; finally the lines of text are matched to speakers by their
+timestamps. The models' licenses are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Views
 
 The app opens in a **simple view** with only the microphone, audio output
