@@ -22,6 +22,13 @@ kaikkien vapaaseen käyttöön.
 
 ## Asennus
 
+### Vaihtoehto 1: Microsoft Store (suositus)
+
+Asenna sovellus [Microsoft Storesta](https://apps.microsoft.com/detail/9nvsdn21h5g1?hl=fi-FI&gl=FI).
+Store päivittää sovelluksen automaattisesti, eikä SmartScreen-varoitusta tule.
+
+### Vaihtoehto 2: zip-paketti GitHubista
+
 1. Valitse [julkaisusivulta](https://github.com/Finn-ID/kaikukirjuri/releases/latest)
    jompikumpi paketti:
 

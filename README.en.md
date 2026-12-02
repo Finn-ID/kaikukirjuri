@@ -25,6 +25,13 @@ The user interface and the transcription language are Finnish.
 
 ## Installation
 
+### Option 1: Microsoft Store (recommended)
+
+Install the app from the [Microsoft Store](https://apps.microsoft.com/detail/9nvsdn21h5g1?hl=en-US&gl=US).
+The Store updates the app automatically and there is no SmartScreen warning.
+
+### Option 2: zip package from GitHub
+
 1. Choose one package from the
    [releases page](https://github.com/Finn-ID/kaikukirjuri/releases/latest):
 
