@@ -87,7 +87,7 @@ lähetetä minnekään.
 | [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Muuttaa puheen suomenkieliseksi tekstiksi. Asetuksista voi valita myös Finnish-NLP:n suomeksi jatkokoulutetun mallin tai täysikokoisen large-v3:n. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Tunnistaa, missä kohdin äänitettä puhutaan, jotta Whisper käsittelee vain puheen eikä keksi tekstiä hiljaisuuteen. |
 | [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Pilkkoo kaiutinraidan (neuvotteluhuoneessa mikrofoniraidan) jaksoihin, joissa yksi ihminen puhuu. |
-| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Laskee jokaisesta jaksosta äänen sormenjäljen. Samankaltaiset sormenjäljet ryhmitellään samaksi puhujaksi (Puhuja 1, Puhuja 2 …). |
+| [3D-Speaker CAM++ (kiina-englanti)](https://github.com/modelscope/3D-Speaker) | Laskee jokaisesta jaksosta äänen sormenjäljen. Samankaltaiset sormenjäljet ryhmitellään samaksi puhujaksi (Puhuja 1, Puhuja 2 …). |
 
 Mikrofoni ja kaiuttimet nauhoitetaan erillisinä raitoina, joten oma puheesi
 tunnistetaan Minä-puhujaksi ilman puhujantunnistusta. Whisper ajetaan

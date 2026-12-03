@@ -24,6 +24,6 @@ downloads them from the sources below to `%LOCALAPPDATA%\Kaikukirjuri\models`.
 | Finnish-NLP fine-tuned Whisper models (ggml format, optional) | Apache-2.0 | https://huggingface.co/Finnish-NLP/Finnish-finetuned-whisper-models-ggml-format |
 | Silero VAD v6.2.0 (ggml format) | MIT | https://github.com/snakers4/silero-vad, https://huggingface.co/sandrohanea/whisper.net |
 | pyannote segmentation-3.0 (ONNX export by sherpa-onnx) | MIT | https://huggingface.co/pyannote/segmentation-3.0, https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0 |
-| 3D-Speaker CAM++ speaker embedding (zh-cn 16k common, ONNX export by sherpa-onnx) | Apache-2.0 | https://github.com/modelscope/3D-Speaker, https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models |
+| 3D-Speaker CAM++ speaker embedding (zh_en 16k common advanced, trained on Chinese and English speaker data, ONNX export by sherpa-onnx) | Apache-2.0 | https://github.com/modelscope/3D-Speaker, https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced, https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models |
 
 The full license texts are available at the sources listed above.

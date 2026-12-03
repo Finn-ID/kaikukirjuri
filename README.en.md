@@ -88,7 +88,7 @@ and offers updates later, but no audio or text is sent anywhere.
 | [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Turns speech into Finnish text. The settings also offer Finnish-NLP's model fine-tuned for Finnish and the full-size large-v3. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detects where the recording contains speech, so Whisper only processes speech and does not invent text for silence. |
 | [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Splits the loudspeaker track (the microphone track in conference room mode) into segments where one person speaks. |
-| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Computes a voice fingerprint for each segment. Similar fingerprints are grouped into the same speaker (Puhuja 1, Puhuja 2 …). |
+| [3D-Speaker CAM++ (Chinese-English)](https://github.com/modelscope/3D-Speaker) | Computes a voice fingerprint for each segment. Similar fingerprints are grouped into the same speaker (Puhuja 1, Puhuja 2 …). |
 
 The microphone and loudspeakers are recorded as separate tracks, so your own
 speech is labelled Minä (Me) without speaker recognition. Whisper runs on

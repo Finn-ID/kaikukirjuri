@@ -14,9 +14,12 @@ namespace Kaikukirjuri.Transcription;
 /// </example>
 public sealed class Diarizer : IDisposable
 {
+    /// <summary>Loads the segmentation and speaker embedding models and sets how speakers are clustered.</summary>
     /// <param name="clusteringThreshold">Puhujaupotusten etäisyyskynnys, kun puhujamäärää ei tiedetä: pienempi arvo tuottaa enemmän puhujia.</param>
     /// <param name="speakerCount">Tunnettu puhujien määrä; kun se annetaan, ryhmittely tuottaa täsmälleen sen verran puhujia eikä kynnystä käytetä.</param>
-    public Diarizer(string segmentationModelPath, string embeddingModelPath, float clusteringThreshold = DefaultClusteringThreshold, int? speakerCount = null, float windowShiftRatio = DefaultWindowShiftRatio)
+    /// <param name="windowShiftRatio">Step of the 10 s segmentation window as a fraction of the window; smaller is more accurate and slower.</param>
+    /// <param name="minDurationOn">Shortest speech segment in seconds that is kept; shorter ones are dropped.</param>
+    public Diarizer(string segmentationModelPath, string embeddingModelPath, float clusteringThreshold = DefaultClusteringThreshold, int? speakerCount = null, float windowShiftRatio = DefaultWindowShiftRatio, float minDurationOn = DefaultMinDurationOn)
     {
         var config = new OfflineSpeakerDiarizationConfig();
         config.Segmentation.Pyannote.Model = segmentationModelPath;
@@ -26,6 +29,7 @@ public sealed class Diarizer : IDisposable
         config.Embedding.NumThreads = Threads;
         config.Clustering.NumClusters = speakerCount ?? -1;
         config.Clustering.Threshold = clusteringThreshold;
+        config.MinDurationOn = minDurationOn;
         diarization = new OfflineSpeakerDiarization(config);
     }
 
@@ -41,19 +45,25 @@ public sealed class Diarizer : IDisposable
 
     private readonly OfflineSpeakerDiarization diarization;
     /// <summary>
-    /// Threshold tuned for the CAM++ embedding model on sherpa-onnx 2.x, which clusters only embeddings with enough
-    /// clean speech: 0.5–0.65 separates the three speakers of the test podcast correctly, 0.7 already merges two of
-    /// them, and the upper end of the range leaves the fewest one-off speakers in longer meetings. The value holds
-    /// for both the original CAM++ export and the re-export fixed for onnxruntime 1.28 average pooling.
-    /// sherpa-onnx 1.x needed 0.95 for the same result.
+    /// Clustering distance threshold for the CAM++ zh_en embedding model with <see cref="DefaultWindowShiftRatio"/>,
+    /// tuned on seven AMI meetings (English, 3-5 speakers) and four Finnish meetings with known participant counts.
+    /// Thresholds below 0.9 split speakers (0.8 gave two speakers too many on average, 0.875 still 0.9 too many
+    /// and a clearly higher diarization error), while 0.9 and 0.95 give the lowest error. The cost is that 0.9 merges
+    /// speakers more often than 0.85 does: it merged half a speaker per Finnish meeting on average, and it merges two
+    /// of the three speakers of the 10 minute test podcast, which 0.85 and below keep apart. The best value depends on
+    /// the window shift and on the embedding model.
     /// </summary>
-    public const float DefaultClusteringThreshold = 0.65f;
+    public const float DefaultClusteringThreshold = 0.9f;
 
     /// <summary>
-    /// Segmentointi-ikkunan (10 s) askel osuutena ikkunasta. Oletus 0,1 ajaa jokaisen sekunnin kymmenesti;
-    /// 0,5 puolittaa päällekkäisyyden ja nopeuttaa noin viisinkertaisesti ilman mitattua tarkkuuseroa.
+    /// Step of the 10 s segmentation window as a fraction of the window. 0.25 lowered the diarization error on the
+    /// AMI meetings from 0.112 to 0.106 (0.25 s collar) compared with 0.5, at about twice the CPU time; 0.1 was no
+    /// better than 0.25 at about five times the CPU time of 0.5.
     /// </summary>
-    public const float DefaultWindowShiftRatio = 0.5f;
+    public const float DefaultWindowShiftRatio = 0.25f;
+
+    /// <summary>Shortest speech segment in seconds that is kept; this is the sherpa-onnx default.</summary>
+    public const float DefaultMinDurationOn = 0.3f;
 
     /// <summary>Jätetään pari ydintä käyttöliittymälle ja Whisperin ohjaukselle, jotka ajavat samaan aikaan.</summary>
     private static readonly int Threads = Math.Max(1, Environment.ProcessorCount - 2);
