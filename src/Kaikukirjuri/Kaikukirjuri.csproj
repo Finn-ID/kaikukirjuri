@@ -11,7 +11,7 @@
     <AssemblyName>Kaikukirjuri</AssemblyName>
     <ApplicationIcon>Assets\kaikukirjuri.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.3</Version>
+    <Version>1.1.0</Version>
     <Product>Kaikukirjuri</Product>
     <Company>Finn-ID Oy</Company>
     <Copyright>© 2026 Finn-ID Oy. MIT License.</Copyright>
