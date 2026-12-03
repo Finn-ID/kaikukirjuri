@@ -74,6 +74,17 @@ public class SpeakerClusteringTests
     }
 
     [Fact]
+    public void Default_keeps_a_speaker_with_a_few_seconds_in_a_short_recording_and_folds_one_with_less()
+    {
+        var spans = Spans((0, 30, 0), (30, 56, 1), (56, 60, 2), (60, 62, 3));
+        var nearC = new float[] { 0.7f, 0.7f, 1 };
+
+        var result = SpeakerClustering.Refine(spans, [VoiceA, VoiceB, VoiceC, nearC], SpeakerRefinement.Default);
+
+        Assert.Equal([0, 1, 2, 2], result.Select(s => s.Speaker));
+    }
+
+    [Fact]
     public void Maximum_merges_the_most_similar_speakers_even_below_the_limit()
     {
         var spans = Spans((0, 10, 0), (10, 20, 1), (20, 30, 2));

@@ -14,9 +14,12 @@ public sealed record SpeakerRefinement(double MergeSimilarity, double MinShare, 
     /// 0.75. Merge limits from 0.7 to 0.85 behave the same, because centroids of one voice rarely get closer than that
     /// after the small speakers are folded in; below 0.7 different speakers merge and the diarization error jumps
     /// (0.65 gave 0.139 against 0.113), so 0.75 sits in the middle of the safe range. A share of 3 % removes spurious
-    /// speakers (without it the AMI count error is +2.4 speakers on average).
+    /// speakers (without it the AMI count error is +2.4 speakers on average). The 3 s floor only matters when the
+    /// speech is shorter than about 100 s, because above that the share is larger; on the long meetings it gives
+    /// exactly the same result as 8 s did. 8 s was too much for a short clip: a real speaker with a few seconds of
+    /// speech was folded into another voice, so a one-minute recording with three speakers came out with two.
     /// </summary>
-    public static readonly SpeakerRefinement Default = new(0.75, 0.03, 8);
+    public static readonly SpeakerRefinement Default = new(0.75, 0.03, 3);
 }
 
 /// <summary>
