@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Kaikukirjuri"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-        Title="Kaikukirjuri" Icon="Assets/kaikukirjuri.ico" Width="840" Height="820" MinWidth="560" MinHeight="560"
+        Title="Kaikukirjuri" Icon="Assets/kaikukirjuri.ico" Width="1000" Height="820" MinWidth="560" MinHeight="560"
         Background="Transparent"
         FontFamily="Segoe UI Variable, Segoe UI" FontSize="14"
         SourceInitialized="OnSourceInitialized" Loaded="OnLoaded" Closing="OnClosing" KeyDown="OnWindowKeyDown">
@@ -228,7 +228,8 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="4,0,0,12">
+                <StackPanel Grid.Row="1" Margin="4,0,0,12">
+                <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="RecordingDot" Width="10" Height="10" Fill="#E81123" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center" />
                     <TextBlock x:Name="StatusText" Text="Valmis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                     <Button x:Name="RetryDownloadButton" Content="Lataa mallit uudelleen" Click="OnRetryDownloadClick" Margin="16,0,0,0" Visibility="Collapsed" />
@@ -237,6 +238,12 @@
                         <Button x:Name="ModelUpdateButton" Content="Päivitä malli" Click="OnUpdateModelsClick" Margin="8,0,0,0" />
                     </StackPanel>
                     <Button x:Name="CancelButton" Content="Peruuta litterointi" Click="OnCancelClick" Margin="16,0,0,0" Visibility="Collapsed" />
+                </StackPanel>
+                <!-- Mikrofoniohje: näkyy, kun nauhoitus ei käynnisty, mikrofoniraita katkeaa tai mikrofoni on mykkä. -->
+                <DockPanel x:Name="MicrophoneHelpPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                    <Button x:Name="MicrophoneHelpButton" DockPanel.Dock="Right" Click="OnOpenMicrophoneSettingsClick" Margin="16,0,0,0" VerticalAlignment="Top" />
+                    <TextBlock x:Name="MicrophoneHelpText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 </StackPanel>
 
                 <!-- Yksinkertaisen näkymän alaosa: ensin ohje, litteroinnin valmistuttua tulos-kortti. Teksti tulee näkyviin Näytä-napista. -->
@@ -280,11 +287,13 @@
                             <TextBlock Text="Laajenna-näkymässä lisäksi" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,8" />
                             <TextBlock TextWrapping="Wrap" LineHeight="22">
                                 • Otsikko ja osallistujat: tiedostot nimetään palaverin mukaan ja nimet kirjoitetaan oikein.<LineBreak />
-                                • Puhujien määrä: kun kerrot, montako puhujaa on, puhujat erotellaan tarkemmin.<LineBreak />
+                                • Puhujien enimmäismäärä: kun kerrot, enintään montako puhujaa on, puhujat erotellaan tarkemmin.<LineBreak />
                                 • Tauko: keskeytä nauhoitus luottamuksellisen osuuden ajaksi.<LineBreak />
-                                • Puhujien nimeäminen: vaihda Puhuja 1, Puhuja 2 … oikeiksi nimiksi.<LineBreak />
-                                • Kuuntelu: kaksoisnapsauta riviä, niin kohta soi äänitteestä; epävarmat sanat on korostettu tarkistusta varten.<LineBreak />
+                                • Puhujien nimeäminen: vaihda Puhuja 1, Puhuja 2 … oikeiksi nimiksi. Kaksi puhujaa samaksi nimeämällä yhdistät heidät.<LineBreak />
+                                • Kuuntelu: kaksoisnapsauta riviä, niin kohta soi äänitteestä; epävarmat sanat ja epävarmat puhujat on korostettu tarkistusta varten.<LineBreak />
+                                • Rivin siirto: napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…, jos rivin puhuja on väärä. Jos valitset ensin vain osan rivin tekstistä, vain se osa siirtyy.<LineBreak />
                                 • Litteroi tiedosto: muuta valmis äänitiedosto tekstiksi.<LineBreak />
+                                • Erottele puhujat uudelleen: korjaa puhujien jako ilman uutta puheentunnistusta, esimerkiksi muutettuasi puhujien määrää.<LineBreak />
                                 • Asetukset: tallennuskansio, puheentunnistusmalli sekä sanasto, jolla erikoistermit ja nimet tunnistetaan oikein.
                             </TextBlock>
                         </StackPanel>
@@ -312,29 +321,37 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Content="Nimeä puhujat" Click="OnRenameSpeakersClick" Margin="4,0,0,4" />
+                            <Button Content="Nimeä puhujat" Click="OnRenameSpeakersClick" Margin="4,0,0,4"
+                                    ToolTip="Korvaa puhujien nimet tekstissä ja tallentaa tekstitiedoston. Jos nimeät kaksi puhujaa samaksi, he yhdistyvät yhdeksi puhujaksi." />
                         </WrapPanel>
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button Click="OnCopyClick" Margin="0,0,8,0">
+                        <!-- Rivi rivittyy, kun nappeja ei mahdu: Pysäytä toisto -nappi ei jää ikkunan reunan taakse. -->
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                            <Button Click="OnCopyClick" Margin="0,8,8,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}" />
                                     <TextBlock Text="Kopioi leikepöydälle" />
                                 </StackPanel>
                             </Button>
-                            <Button Click="OnOpenFolderClick" Margin="0,0,8,0">
+                            <Button Click="OnOpenFolderClick" Margin="0,8,8,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" />
                                     <TextBlock Text="Avaa kansio" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="TranscribeFileButton" Click="OnTranscribeFileClick">
+                            <Button x:Name="TranscribeFileButton" Click="OnTranscribeFileClick" Margin="0,8,8,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}" />
                                     <TextBlock Text="Litteroi tiedosto…" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="ReseparateButton" Click="OnReseparateClick" Margin="0,8,8,0" IsEnabled="False" ToolTipService.ShowOnDisabled="True">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE895;" Style="{StaticResource Icon}" />
+                                    <TextBlock Text="Erottele puhujat uudelleen…" />
+                                </StackPanel>
+                            </Button>
                             <!-- Punainen, jotta käynnissä olevan toiston pysäytys erottuu muista napeista. -->
-                            <Button x:Name="StopPlaybackButton" Click="OnStopPlaybackClick" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Pysäyttää äänitteen toiston (Esc)"
+                            <Button x:Name="StopPlaybackButton" Click="OnStopPlaybackClick" Margin="0,8,8,0" Visibility="Collapsed" ToolTip="Pysäyttää äänitteen toiston (Esc)"
                                     Style="{DynamicResource AccentButtonStyle}" AutomationProperties.Name="Pysäytä toisto">
                                 <Button.Resources>
                                     <SolidColorBrush x:Key="AccentButtonBackground" Color="#C42B1C" />
@@ -349,14 +366,24 @@
                                     <TextBlock Text="Pysäytä toisto" FontWeight="SemiBold" />
                                 </StackPanel>
                             </Button>
-                            <Label x:Name="TranscriptHelp" Style="{StaticResource InfoIcon}" Margin="8,0,0,0"
-                                   ToolTip="Kaksoisnapsauta tekstin riviä tai paina rivillä Enter, niin kohta soi äänitteestä. Esc tai Pysäytä toisto lopettaa. Alleviivatut, korostetut sanat Whisper tunnisti epävarmasti: tarkista ne kuuntelemalla. Merkinnät eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle." />
-                        </StackPanel>
+                            <Label x:Name="TranscriptHelp" Style="{StaticResource InfoIcon}" Margin="0,8,0,0" VerticalAlignment="Center"
+                                   ToolTip="Kaksoisnapsauta tekstin riviä tai paina rivillä Enter, niin kohta soi äänitteestä. Esc tai Pysäytä toisto lopettaa. Alleviivatut, korostetut sanat Whisper tunnisti epävarmasti: tarkista ne kuuntelemalla. Alleviivattu, korostettu puhujan nimi tarkoittaa, että puhujantunnistus ei ollut varma puhujasta. Napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…, jos rivin puhuja on väärä; jos valitset ensin vain osan rivin tekstistä, vain se osa siirtyy. Jos nimeät kaksi puhujaa samaksi, he yhdistyvät yhdeksi puhujaksi. Merkinnät eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle." />
+                        </WrapPanel>
                         <!-- Kaksoisnapsautus tai Enter rivillä soittaa kohdan äänitteestä; epävarmat sanat alleviivataan ja korostetaan. -->
                         <RichTextBox x:Name="TranscriptBox" IsReadOnly="True" IsReadOnlyCaretVisible="True" VerticalScrollBarVisibility="Auto"
                                      AutomationProperties.Name="Litterointi"
                                      MouseDoubleClick="OnTranscriptDoubleClick" PreviewKeyDown="OnTranscriptKeyDown"
-                                     DataObject.Copying="OnTranscriptCopying" />
+                                     ContextMenuOpening="OnTranscriptContextMenuOpening"
+                                     DataObject.Copying="OnTranscriptCopying">
+                            <RichTextBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Kopioi" Command="ApplicationCommands.Copy" />
+                                    <MenuItem Header="Valitse kaikki" Command="ApplicationCommands.SelectAll" />
+                                    <Separator />
+                                    <MenuItem x:Name="MoveLineMenu" Header="Siirrä puhujalle…" ToolTipService.ShowOnDisabled="True" />
+                                </ContextMenu>
+                            </RichTextBox.ContextMenu>
+                        </RichTextBox>
                     </DockPanel>
                 </Border>
 
@@ -403,7 +430,7 @@
                         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,8">
                             <TextBlock Text="Tallennuskansio" VerticalAlignment="Center" />
                             <Label Style="{StaticResource InfoIcon}" Margin="4,0,0,0"
-                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat, esim. C:\Users\nimi\Kaikukirjuri. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite tallennetaan oletuskansioon." />
+                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat, esim. C:\Users\nimi\Kaikukirjuri. Whisperin raakatulos tallentuu erikseen välimuistiin (%LOCALAPPDATA%\Kaikukirjuri\cache) ja poistuu 30 päivän kuluttua. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite tallennetaan oletuskansioon." />
                         </StackPanel>
                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="OutputFolderBox" IsReadOnly="True" Margin="0,0,8,8" AutomationProperties.Name="Tallennuskansio" />
                         <Button Grid.Row="0" Grid.Column="2" Content="Selaa…" Click="OnBrowseFolderClick" Margin="0,0,0,8" />

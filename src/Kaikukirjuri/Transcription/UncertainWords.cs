@@ -48,9 +48,9 @@ public static partial class UncertainWords
         return Word().Replace(text, m => probabilities[index++] < Threshold ? Wrap(m.Value) : m.Value);
     }
 
-    /// <summary>Poistaa epävarmuusmerkit tekstistä.</summary>
+    /// <summary>Poistaa epävarmuusmerkit tekstistä: epävarmat sanat ja epävarman puhujan rivimerkit (<see cref="UncertainSpeakers.Mark"/>).</summary>
     public static string Clean(string text) =>
-        text.Replace(Start.ToString(), "").Replace(End.ToString(), "");
+        text.Replace(Start.ToString(), "").Replace(End.ToString(), "").Replace(UncertainSpeakers.Mark.ToString(), "");
 
     /// <summary>
     /// Pilkkoo merkityn tekstin peräkkäisiksi osiksi ilman merkkejä, kukin tiedolla, onko osa epävarma.
@@ -85,24 +85,36 @@ public static partial class UncertainWords
     /// WordProbabilities([("[_BEG_]", 0.1f), (" Mat", 0.2f), ("ti", 0.4f), (",", 0.1f), (" moi", 0.9f)]) // [0.2, 0.9]
     /// </code>
     /// </example>
-    internal static List<float> WordProbabilities(IEnumerable<(string Text, float Probability)> tokens)
+    internal static List<float> WordProbabilities(IEnumerable<(string Text, float Probability)> tokens) =>
+        [.. GroupIntoWords(tokens).Select(word => word.Where(t => t.Text.Any(char.IsLetterOrDigit)).Select(t => t.Value).Append(1f).Min())];
+
+    /// <summary>
+    /// Groups the tokens of a segment into words: a token starting with whitespace (or following a whitespace-only
+    /// token) starts a new word, and special tokens ("[_BEG_]") and whitespace-only tokens are dropped.
+    /// Each token carries a value of the caller's choice (probability, timing…).
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// GroupIntoWords([("[_BEG_]", 0), (" Mat", 1), ("ti", 2), (",", 3), (" moi", 4)]) // [[(" Mat", 1), ("ti", 2), (",", 3)], [(" moi", 4)]]
+    /// </code>
+    /// </example>
+    internal static List<List<(string Text, T Value)>> GroupIntoWords<T>(IEnumerable<(string Text, T Value)> tokens)
     {
-        var words = new List<float>();
+        var words = new List<List<(string, T)>>();
         var newWord = true;
-        foreach (var (text, probability) in tokens)
+        foreach (var token in tokens)
         {
-            if (IsSpecial(text))
+            if (IsSpecial(token.Text))
                 continue;
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(token.Text))
             {
                 newWord = true;
                 continue;
             }
-            if (newWord || char.IsWhiteSpace(text[0]))
-                words.Add(1f);
+            if (newWord || char.IsWhiteSpace(token.Text[0]))
+                words.Add([]);
             newWord = false;
-            if (text.Any(char.IsLetterOrDigit))
-                words[^1] = Math.Min(words[^1], probability);
+            words[^1].Add(token);
         }
         return words;
     }

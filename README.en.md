@@ -52,6 +52,23 @@ verify the package with the release's `SHA256SUMS.txt` file or with
 To update, download the new zip and replace the folder contents. Settings
 and models are kept because they are stored in the user profile.
 
+### Microphone permission in the Store version (for IT administrators)
+
+The Store version is a packaged app, and Windows requires a packaged app to
+have its own microphone consent: **Settings → Privacy & security →
+Microphone → Kaikukirjuri** is off at first, until the user allows it. The
+zip version falls under the shared setting **Let desktop apps access your
+microphone**. If recording does not start or the microphone is silent, the
+app asks whether access is allowed and offers a button that opens the
+microphone settings.
+
+An organisation can allow the microphone for the app centrally (Intune or
+group policy) with the policy `LetAppsAccessMicrophone_ForceAllowTheseApps`
+(Policy CSP: Privacy), whose value is the app's Package Family Name.
+Kaikukirjuri's PFN is `Finn-IDOy.Kaikukirjuri_xspq0a6c9dg7m`; it can be
+checked on an installed copy with
+`Get-AppxPackage Finn-IDOy.Kaikukirjuri | Select-Object PackageFamilyName`.
+
 ## Requirements
 
 - Windows 11, x64
@@ -88,7 +105,7 @@ and offers updates later, but no audio or text is sent anywhere.
 | [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Turns speech into Finnish text. The settings also offer Finnish-NLP's model fine-tuned for Finnish and the full-size large-v3. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detects where the recording contains speech, so Whisper only processes speech and does not invent text for silence. |
 | [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Splits the loudspeaker track (the microphone track in conference room mode) into segments where one person speaks. |
-| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Computes a voice fingerprint for each segment. Similar fingerprints are grouped into the same speaker (Puhuja 1, Puhuja 2 …). |
+| [3D-Speaker CAM++ (Chinese-English)](https://github.com/modelscope/3D-Speaker) | Computes a voice fingerprint for each segment. Similar fingerprints are grouped into the same speaker (Puhuja 1, Puhuja 2 …). |
 
 The microphone and loudspeakers are recorded as separate tracks, so your own
 speech is labelled Minä (Me) without speaker recognition. Whisper runs on
@@ -97,6 +114,9 @@ Vulkan) and speaker separation on [sherpa-onnx](https://github.com/k2-fsa/sherpa
 on the CPU; finally the lines of text are matched to speakers by their
 timestamps. The models' licenses are listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+The GAIK Whisper model fine-tuned for Finnish dialects was evaluated but not
+adopted: [evaluation results](docs/whisper-model-evaluation.md) (in Finnish).
 
 ## Views
 
@@ -109,8 +129,8 @@ valmis** (transcription ready) card appears with buttons to show the text,
 copy it to the clipboard and open the folder.
 
 The **Laajenna** (expand) button in the title bar shows the full interface
-(title, participants, number of speakers, pause, naming speakers,
-transcribing an existing audio file, and settings), and **Yksinkertainen
+(title, participants, maximum number of speakers, pause, naming and re-separating
+speakers, transcribing an existing audio file, and settings), and **Yksinkertainen
 näkymä** returns to the simple view. The chosen view is remembered.
 
 ## Scheduling
@@ -141,8 +161,11 @@ näkymä** returns to the simple view. The chosen view is remembered.
    uses) and the meeting mode: **Etäpalaveri** (remote meeting: Teams, Zoom,
    Meet or a phone call; only you speak into the microphone) or
    **Neuvotteluhuone** (conference room: a table microphone hears everyone
-   present, and they are separated as speakers). You can give the number of
-   speakers if you know it; when left empty it is detected automatically.
+   present, and they are separated as speakers). You can give the most
+   speakers there can be: at most that many are recognised, fewer if there
+   are fewer voices. When left empty the maximum is taken from the
+   participant list (in a remote meeting you are not counted), and without
+   a list the speakers are detected automatically.
    Optionally give the meeting a **title** (used in file names and the
    heading of the text) and **participants** (comma-separated; written to
    the text and used to help recognise names).
@@ -159,10 +182,44 @@ näkymä** returns to the simple view. The chosen view is remembered.
    recording is kept next to it as a `nauhoitus.wav` file and can be
    transcribed again with **Litteroi tiedosto…** (transcribe file). The same
    button also transcribes audio files from elsewhere (MP3, M4A, WMA or
-   WAV).
+   WAV). Whisper's raw output (the full text of the transcript with word
+   timings) is saved in a cache in the folder
+   `%LOCALAPPDATA%\Kaikukirjuri\cache`. It is as sensitive as the
+   transcript, and the app deletes it by itself after 30 days. Thanks to the
+   cache, the **Erottele puhujat uudelleen…** (separate speakers again)
+   button assigns the lines to speakers again without transcribing again,
+   for example after you changed the number of speakers. The button is
+   disabled if the recording or the cache is missing. Names you gave to
+   speakers and lines you moved are reset, but your own name in a remote
+   meeting is kept. The
+   previous transcript (including any corrections you made by hand) is kept
+   in the output folder as `… litterointi (ennen erottelua).txt`; it is as
+   sensitive as the transcript, so delete it yourself when you no longer
+   need it.
 6. Review the text: underlined words highlighted in yellow were recognised
    with low confidence. Double-click a line (or press Enter on it) to play
    that part of the recording; **Esc** stops playback.
+7. Correct the speakers if needed. On a line whose speaker the speaker
+   separation was unsure of, the speaker name is underlined and highlighted
+   in yellow; check it by listening. If the speaker of a line is wrong,
+   right-click the line and choose **Siirrä puhujalle…** (move to speaker):
+   the menu lists the other speakers and a new speaker (**Puhuja N**, which
+   you can name with the **Nimeä puhujat** button). The move is saved to the
+   text file at once, and the moved line loses its doubt mark. The menu also
+   opens with the keyboard (Shift+F10 or the menu key on the line). If you
+   first select only part of one line's text with the mouse, the item reads
+   **Siirrä valittu teksti puhujalle…** and only the selected part moves: the
+   line is split into up to three, and the text before and after the selection
+   stays with the original speaker. A selection that starts or ends inside a
+   word grows to the whole word. Each new line gets the start time of its first
+   word when the Whisper cache is available, otherwise the time of the original
+   line. A selection spanning several lines is not accepted: the menu item is
+   disabled until the selection is cleared or limited to one line. Renaming
+   two speakers to the same name merges them into one speaker. If you have
+   edited the text file yourself outside the app (for example in Notepad),
+   the app keeps your version as `… litterointi (ennen erottelua).txt` before
+   it saves a move or a rename. The marks are not saved to the text file or
+   copied to the clipboard.
 
 Recommendation: use headphones. With laptop speakers the microphone also
 hears the other party, and the app removes the duplicate speech at text

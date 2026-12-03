@@ -43,7 +43,7 @@ public sealed class Recorder : IDisposable
         }
         microphoneTrack = mic;
         speakerTrack = spk;
-        microphoneTrack.Faulted += e => Faulted?.Invoke($"Mikrofoni: {e.Message}");
+        microphoneTrack.Faulted += e => Faulted?.Invoke(MicrophoneFault(e.Message));
         speakerTrack.Faulted += e => Faulted?.Invoke($"Äänilähtö: {e.Message}");
         silencePlayer.PlaybackStopped += (_, e) =>
         {
@@ -76,6 +76,12 @@ public sealed class Recorder : IDisposable
 
     /// <summary>Laukeaa suomenkielisellä syyllä, kun jompikumpi raita tai hiljaisuuden toisto keskeytyy. Kutsuja pysäyttää nauhoituksen.</summary>
     public event Action<string>? Faulted;
+
+    /// <summary>The <see cref="Faulted"/> reason for a failure of the microphone track.</summary>
+    public static string MicrophoneFault(string message) => MicrophoneFaultPrefix + message;
+
+    /// <summary>Whether a <see cref="Faulted"/> reason concerns the microphone track.</summary>
+    public static bool IsMicrophoneFault(string reason) => reason.StartsWith(MicrophoneFaultPrefix, StringComparison.Ordinal);
 
     public void Start()
     {
@@ -146,5 +152,8 @@ public sealed class Recorder : IDisposable
     private readonly string microphonePath;
     private readonly string speakerPath;
     private bool stopFailed;
+
+    private const string MicrophoneFaultPrefix = "Mikrofoni: ";
+
     private static readonly WaveFormat TrackFormat = new(16000, 16, 1);
 }

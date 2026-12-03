@@ -25,14 +25,49 @@ public class DiarizerTests(ITestOutputHelper output)
     }
 
     [SkippableFact, Trait("Category", "Integration")]
-    public void Known_speaker_count_gives_exactly_that_many_speakers()
+    public void Podcast_has_three_speakers()
     {
         Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
-        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, speakerCount: 3);
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath);
 
         var spans = diarizer.Diarize(TestAudio.PodcastSamples(600));
 
         Assert.Equal(3, spans.Select(s => s.Speaker).Distinct().Count());
+    }
+
+    [SkippableTheory, Trait("Category", "Integration")]
+    [InlineData(2)]
+    [InlineData(1)]
+    public void Maximum_speaker_count_caps_the_speakers(int maxSpeakers)
+    {
+        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, maxSpeakers: maxSpeakers);
+
+        var spans = diarizer.Diarize(TestAudio.PodcastSamples(600));
+
+        Assert.Equal(maxSpeakers, spans.Select(s => s.Speaker).Distinct().Count());
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Spans_carry_a_confidence_when_there_are_several_speakers()
+    {
+        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath);
+
+        var spans = diarizer.Diarize(TestAudio.PodcastSamples(600));
+
+        Assert.Contains(spans, s => s.Confidence > 0);
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void A_cancelled_token_stops_the_diarization()
+    {
+        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => diarizer.Diarize(TestAudio.Silence(10), cancellation.Token));
     }
 
     [SkippableFact, Trait("Category", "Integration")]

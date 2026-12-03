@@ -49,6 +49,23 @@ julkaisun `SHA256SUMS.txt`-tiedostosta tai komennolla
 Päivitys: lataa uusi zip ja korvaa kansion sisältö. Asetukset ja mallit
 säilyvät, koska ne tallentuvat käyttäjäprofiiliin.
 
+### Mikrofonin lupa Store-versiossa (IT-ylläpitäjälle)
+
+Store-versio on paketoitu sovellus, ja Windows vaatii paketoidulta
+sovellukselta oman mikrofonilupansa: **Asetukset → Tietosuoja ja suojaus →
+Mikrofoni → Kaikukirjuri** on aluksi pois päältä, kunnes käyttäjä sallii
+sen. Zip-versioon pätee yhteinen asetus **Anna työpöytäsovellusten käyttää
+mikrofonia**. Jos nauhoitus ei käynnisty tai mikrofonista ei kuulu ääntä,
+sovellus kysyy, onko käyttö sallittu, ja tarjoaa napin, joka avaa
+mikrofoniasetukset.
+
+Organisaatio voi sallia mikrofonin sovellukselle keskitetysti (Intune tai
+ryhmäkäytäntö) käytännöllä `LetAppsAccessMicrophone_ForceAllowTheseApps`
+(Policy CSP: Privacy), jonka arvoksi annetaan sovelluksen Package Family
+Name. Kaikukirjurin PFN on `Finn-IDOy.Kaikukirjuri_xspq0a6c9dg7m`; sen voi
+tarkistaa asennetusta sovelluksesta komennolla
+`Get-AppxPackage Finn-IDOy.Kaikukirjuri | Select-Object PackageFamilyName`.
+
 ## Vaatimukset
 
 - Windows 11, x64
@@ -87,7 +104,7 @@ lähetetä minnekään.
 | [Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) (OpenAI) | Muuttaa puheen suomenkieliseksi tekstiksi. Asetuksista voi valita myös Finnish-NLP:n suomeksi jatkokoulutetun mallin tai täysikokoisen large-v3:n. |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Tunnistaa, missä kohdin äänitettä puhutaan, jotta Whisper käsittelee vain puheen eikä keksi tekstiä hiljaisuuteen. |
 | [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | Pilkkoo kaiutinraidan (neuvotteluhuoneessa mikrofoniraidan) jaksoihin, joissa yksi ihminen puhuu. |
-| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | Laskee jokaisesta jaksosta äänen sormenjäljen. Samankaltaiset sormenjäljet ryhmitellään samaksi puhujaksi (Puhuja 1, Puhuja 2 …). |
+| [3D-Speaker CAM++ (kiina-englanti)](https://github.com/modelscope/3D-Speaker) | Laskee jokaisesta jaksosta äänen sormenjäljen. Samankaltaiset sormenjäljet ryhmitellään samaksi puhujaksi (Puhuja 1, Puhuja 2 …). |
 
 Mikrofoni ja kaiuttimet nauhoitetaan erillisinä raitoina, joten oma puheesi
 tunnistetaan Minä-puhujaksi ilman puhujantunnistusta. Whisper ajetaan
@@ -96,6 +113,9 @@ Vulkanin kautta) ja puhujantunnistus
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):lla prosessorilla, ja
 lopuksi tekstin rivit yhdistetään puhujiin aikaleimojen perusteella. Mallien
 lisenssit on lueteltu tiedostossa [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Suomen murteisiin hienosäädettyä GAIK-mallia arvioitiin, mutta sitä ei otettu
+käyttöön: [arvioinnin tulokset](docs/whisper-model-evaluation.md).
 
 ## Näkymät
 
@@ -108,8 +128,8 @@ jossa on napit **Näytä** (tuo tekstin näkyviin), **Kopioi leikepöydälle**
 ja **Avaa kansio**.
 
 Otsikkopalkin **Laajenna**-nappi tuo esiin koko käyttöliittymän (otsikko,
-osallistujat, puhujamäärä, tauko, puhujien nimeäminen, valmiin
-äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
+osallistujat, puhujien enimmäismäärä, tauko, puhujien nimeäminen ja uudelleenerottelu,
+valmiin äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
 palauttaa suppean näkymän. Valittu näkymä muistetaan seuraavalla
 käynnistyksellä. Alla olevat ohjeet koskevat laajaa näkymää; yksinkertaisen
 näkymän napit toimivat samoin.
@@ -142,10 +162,13 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    ja palaveritila: **Etäpalaveri** (Teams, Zoom, Meet tai puhelu;
    mikrofonissa puhut vain sinä) tai **Neuvotteluhuone** (pöytämikrofoni
    kuulee kaikki paikalla olijat, ja heidät erotellaan puhujiksi
-   **Huone 1**, **Huone 2** …). Puhujamäärän voi antaa, jos se on tiedossa:
-   etäpalaverissa **Muita puhujia** (kaiuttimista kuuluvat, sinua ei
-   lasketa), neuvotteluhuoneessa **Puhujia huoneessa** (mikrofoniin
-   puhuvat, sinä mukaan lukien); tyhjänä määrä tunnistetaan
+   **Huone 1**, **Huone 2** …). Puhujien enimmäismäärän
+   voi antaa: etäpalaverissa **Muita puhujia enintään** (kaiuttimista kuuluvat,
+   sinua ei lasketa), neuvotteluhuoneessa **Puhujia huoneessa enintään**
+   (mikrofoniin puhuvat, sinä mukaan lukien). Puhujia tunnistetaan
+   enintään tämän verran, mutta vähemmänkin, jos ääniä on vähemmän.
+   Tyhjänä enimmäismäärä lasketaan osallistujaluettelosta (etäpalaverissa
+   sinua ei lasketa), ja ilman luetteloakin puhujat tunnistetaan
    automaattisesti. Kenttien vieressä olevan ⓘ-kuvakkeen vihje kertoo,
    mitä kenttään syötetään (hiirellä tai Tab-näppäimellä). Halutessasi
    anna palaverin **Otsikko** (tulee tiedostonimiin ja tekstin
@@ -171,6 +194,18 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
    äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan
    muiden puhujina, joten "Minä"-rivejä ei tule.
+   Whisperin raakatulos (koko litteroinnin teksti sanoineen ja aikoineen)
+   tallentuu välimuistiin kansioon `%LOCALAPPDATA%\Kaikukirjuri\cache`.
+   Se on yhtä arkaluonteinen kuin litterointi, ja sovellus poistaa sen
+   itse 30 päivän kuluttua. Välimuistin ansiosta nappi
+   **Erottele puhujat uudelleen…** jakaa puheenvuorot puhujille uudelleen
+   ilman uutta puheentunnistusta, esimerkiksi kun olet muuttanut puhujien
+   määrää. Nappi on pois käytöstä, jos äänite tai välimuisti puuttuu.
+   Puhujille antamasi nimet ja siirtämäsi rivit nollautuvat, mutta oma
+   nimesi etäpalaverissa säilyy. Edellinen litterointi (myös käsin tekemäsi korjaukset) säilyy
+   tallennuskansiossa tiedostona `… litterointi (ennen erottelua).txt`; se
+   on yhtä arkaluonteinen kuin litterointi, joten poista se tarvittaessa
+   itse.
 6. Tarkista teksti: alleviivatut, keltaisella korostetut sanat Whisper
    tunnisti epävarmasti (sanan jonkin osan todennäköisyys alle 0,5).
    Hiiren vieminen korostetun sanan päälle kertoo, mistä on kyse.
@@ -180,6 +215,26 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    **Pysäytä toisto** lopettaa. Toisto ei ole käytössä nauhoituksen aikana. Korostukset
    eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle, ei
    myöskään valitun tekstin Ctrl+C:llä.
+7. Korjaa puhujat tarvittaessa. Rivillä, jonka puhujasta puhujantunnistus
+   ei ollut varma, puhujan nimi on alleviivattu ja korostettu keltaisella;
+   tarkista se kuuntelemalla. Jos rivin puhuja on väärä, napsauta riviä
+   hiiren oikealla painikkeella ja valitse **Siirrä puhujalle…**: valikossa
+   ovat muut puhujat sekä uusi puhuja (**Puhuja N**, jonka voit nimetä
+   **Nimeä puhujat** -napilla). Siirto tallentuu tekstitiedostoon heti, ja
+   siirretty rivi menettää epävarmuusmerkinnän. Valikon saa auki myös
+   näppäimistöllä (Shift+F10 tai valikkonäppäin rivillä). Jos valitset ensin
+   hiirellä vain osan yhden rivin tekstistä, valikon kohta on **Siirrä valittu
+   teksti puhujalle…** ja vain valittu osa siirtyy: rivi jakautuu enintään
+   kolmeksi, ja valintaa edeltävä ja sitä seuraava teksti jäävät alkuperäiselle
+   puhujalle. Sanan keskeltä alkava tai päättyvä valinta laajenee kokonaiseen
+   sanaan. Jokaisen uuden rivin aikaleima on sen ensimmäisen sanan alkuaika,
+   jos Whisper-välimuisti on saatavilla, muuten alkuperäisen rivin aikaleima.
+   Usealle riville ulottuva valinta ei käy: valikon kohta on pois käytöstä,
+   kunnes valinta poistetaan tai rajataan yhdelle riville. Nimeämällä kaksi
+   puhujaa samaksi voit yhdistää ne yhdeksi puhujaksi. Jos olet muokannut
+   tekstitiedostoa itse sovelluksen ulkopuolella (esim. Muistiossa), sovellus
+   säilyttää muokkaamasi version tiedostona `… litterointi (ennen
+   erottelua).txt`, ennen kuin se tallentaa siirron tai nimeämisen.
 
 Suositus: käytä kuulokkeita. Läppärin kaiuttimilla mikrofoni kuulee myös
 toisen osapuolen, ja sovellus pudottaa päällekkäiset toistot tekstitasolla,

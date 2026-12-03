@@ -100,6 +100,24 @@ public class TranscriptionJobTests
         Assert.Null(new TranscriptionOptions(null, @"C:\x").SpeakerCount);
     }
 
+    [Theory]
+    [InlineData(null, null, MeetingMode.Remote, true, null)]
+    [InlineData(null, "Matti, Liisa, Pekka", MeetingMode.Remote, true, 2)]
+    [InlineData(null, "Matti, Liisa, Pekka", MeetingMode.Room, true, 3)]
+    [InlineData(null, "Matti, Liisa, Pekka", MeetingMode.Remote, false, 3)]
+    [InlineData(null, "Matti, matti, Liisa", MeetingMode.Remote, true, 1)]
+    [InlineData(null, "Matti", MeetingMode.Remote, true, null)]
+    [InlineData(null, " , ", MeetingMode.Room, true, null)]
+    [InlineData(5, "Matti, Liisa", MeetingMode.Remote, true, 5)]
+    [InlineData(0, "Matti, Liisa, Pekka", MeetingMode.Remote, true, 2)]
+    [InlineData(-1, null, MeetingMode.Remote, true, null)]
+    public void Maximum_speakers_come_from_the_field_or_the_participant_list(int? field, string? participants, MeetingMode mode, bool hasMicrophone, int? expected)
+    {
+        var options = new TranscriptionOptions(null, @"C:\x", SpeakerCount: field, Mode: mode, Participants: participants);
+
+        Assert.Equal(expected, TranscriptionJob.MaxSpeakers(options, hasMicrophone));
+    }
+
     [Fact]
     public async Task Text_file_name_follows_the_wav_name_and_goes_to_the_output_folder()
     {

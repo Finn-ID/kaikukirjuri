@@ -70,4 +70,12 @@ public class UncertainWordsTests
 
         Assert.Empty(TranscriptBuilder.RemoveHallucinations([new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Minä", text)]));
     }
+
+    [Fact]
+    public void GroupIntoWords_merges_sub_word_tokens_and_drops_special_and_blank_tokens()
+    {
+        var words = UncertainWords.GroupIntoWords([("[_BEG_]", 0), (" Mat", 1), ("ti", 2), (",", 3), (" ", 4), ("moi", 5), (" taas", 6)]);
+
+        Assert.Equal([[1, 2, 3], [5], [6]], words.Select(w => w.Select(t => t.Value).ToArray()));
+    }
 }
