@@ -196,8 +196,11 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    muiden puhujina, joten "Minä"-rivejä ei tule.
    Whisperin raakatulos (koko litteroinnin teksti sanoineen ja aikoineen)
    tallentuu välimuistiin kansioon `%LOCALAPPDATA%\Kaikukirjuri\cache`.
-   Se on yhtä arkaluonteinen kuin litterointi, ja sovellus poistaa sen
-   itse 30 päivän kuluttua. Välimuistin ansiosta nappi
+   Se on yhtä arkaluonteinen kuin litterointi. Välimuisti on olemassa vain
+   sen ajan, kun litterointi on auki sovelluksessa: sovellus poistaa sen, kun
+   suljet sovelluksen tai kun uusi litterointi korvaa nykyisen, ja kaatumisen
+   jälkeen jääneet tiedostot poistetaan seuraavassa käynnistyksessä.
+   Välimuistin ansiosta nappi
    **Erottele puhujat uudelleen…** jakaa puheenvuorot puhujille uudelleen
    ilman uutta puheentunnistusta, esimerkiksi kun olet muuttanut puhujien
    määrää. Nappi on pois käytöstä, jos äänite tai välimuisti puuttuu.
