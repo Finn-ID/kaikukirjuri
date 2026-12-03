@@ -59,6 +59,7 @@ public static partial class TranscriptBuilder
     private static List<Slot> SlotsOf(IReadOnlyList<Utterance> track) =>
         [.. track.SelectMany((u, i) => u.Words is { Count: > 0 } words ? words.Select(w => new Slot(i, w)) : new[] { new Slot(i, null) })];
 
+    /// <summary>The diarization speaker of every slot, in slot order; each word may fall back on the speaker of the word before it.</summary>
     private static int[] PickSpeakers(IReadOnlyList<Slot> slots, IReadOnlyList<Utterance> track, IReadOnlyList<SpeakerSpan> spans)
     {
         var speakers = new int[slots.Count];
@@ -73,6 +74,7 @@ public static partial class TranscriptBuilder
         return speakers;
     }
 
+    /// <summary>The speaker of one word: the most overlapping turn, else a turn within a second, else <paramref name="previous"/>, else the nearest turn.</summary>
     private static int SpeakerOfWord(TimedWord word, IReadOnlyList<SpeakerSpan> spans, int? previous)
     {
         TimeSpan PaddedOverlap(SpeakerSpan s) => Overlap(word.Start - WordPadding, word.End + WordPadding, s.Start, s.End);
@@ -118,6 +120,7 @@ public static partial class TranscriptBuilder
         return runs;
     }
 
+    /// <summary>"Puhuja", 0 → "Puhuja 1".</summary>
     private static string SpeakerName(string label, int speaker) => $"{label} {speaker + 1}";
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

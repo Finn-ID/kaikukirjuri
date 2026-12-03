@@ -38,10 +38,11 @@ internal static class Rttm
         return text.ToString();
     }
 
+    /// <summary>Converts the fields of one SPEAKER row; the speaker label is the eighth field.</summary>
     private static RttmSegment ParseRow(string[] fields)
     {
         if (fields.Length < MinimumFields)
-            throw new FormatException($"RTTM row needs at least {MinimumFields} fields: {string.Join(' ', fields)}");
+            throw new FormatException($"An RTTM row needs at least {MinimumFields} fields, found {fields.Length}.");
         return new RttmSegment(
             fields[1],
             double.Parse(fields[3], CultureInfo.InvariantCulture),

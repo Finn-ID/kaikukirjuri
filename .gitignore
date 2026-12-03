@@ -483,4 +483,10 @@ $RECYCLE.BIN/
 
 # Kaikukirjuri
 .superpowers/
+
+# Recordings and everything derived from them (transcript cache, diarization references) stay out of the repository
+*.wav
+*.whisper.json
+*.rttm
+*.reference.txt
 !src/Kaikukirjuri/Properties/PublishProfiles/ClickOnceProfile.pubxml

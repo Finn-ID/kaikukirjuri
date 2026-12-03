@@ -47,7 +47,7 @@ public class DiarizationEvalTests(ITestOutputHelper output)
             return false;
 
         var (spans, seconds) = Diarize(wav, settings);
-        output.WriteLine($"recording {number}: {spans.Select(s => s.Speaker).Distinct().Count()} speakers, {spans.Count} spans, {seconds:F1} s");
+        output.WriteLine(Invariant($"recording {number}: {spans.Select(s => s.Speaker).Distinct().Count()} speakers, {spans.Count} spans, {seconds:F1} s"));
         if (File.Exists(rttmPath))
             ReportRttmScores(File.ReadAllText(rttmPath), spans);
         if (File.Exists(referencePath))
