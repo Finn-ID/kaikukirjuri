@@ -168,7 +168,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    (oletus `%USERPROFILE%\Kaikukirjuri`) nimellä
    `2026-10-20 14-30 litterointi.txt`. Äänite säilyy viereen
    `nauhoitus.wav`-tiedostona, ja sen voi litteroida uudelleen napista
-   **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
+   **Litteroi tiedosto…**. Viereen tallentuu myös `nauhoitus.whisper.json`,
+   jossa on Whisperin raakatulos: koko litteroinnin teksti sanoineen ja
+   aikoineen. Se on yhtä arkaluonteinen kuin litterointi, joten poista se
+   äänitteen mukana. Sama nappi litteroi myös muualta tuodun
    äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan
    muiden puhujina, joten "Minä"-rivejä ei tule.
 6. Tarkista teksti: alleviivatut, keltaisella korostetut sanat Whisper

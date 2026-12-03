@@ -20,19 +20,6 @@ public static partial class TranscriptBuilder
     public const string Room = "Huone";
 
     /// <summary>
-    /// Nimeää raidan puheenvuorot puhujantunnistuksen jaksojen mukaan ("Puhuja 1", "Puhuja 2"…).
-    /// Valitaan eniten päällekkäinen jakso; jos mikään ei leikkaa, ajallisesti lähin; ilman jaksoja <paramref name="fallback"/>.
-    /// </summary>
-    /// <param name="label">Tunnisteen alku, esim. "Puhuja" tai "Huone".</param>
-    /// <example>
-    /// <code>
-    /// AssignSpeakers(micTrack, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room); // "Huone 1", "Huone 2"…
-    /// </code>
-    /// </example>
-    public static List<Utterance> AssignSpeakers(IReadOnlyList<Utterance> track, IReadOnlyList<SpeakerSpan> spans, string label = RemoteSpeaker, string fallback = Others) =>
-        [.. track.Select(u => u with { Speaker = spans.Count == 0 ? fallback : $"{label} {ClosestSpan(u, spans).Speaker + 1}" })];
-
-    /// <summary>
     /// Poistaa puheenvuorot, jotka koostuvat pelkästään Whisperin tunnetuista keksityistä fraaseista
     /// ("Kiitos kun katsoit!", "Tekstitys: …"). Ne syntyvät hiljaisuuteen tai kohinaan, eivät puheesta.
     /// Tavallinen "Kiitos." säilyy.
@@ -54,7 +41,7 @@ public static partial class TranscriptBuilder
     /// puhujan pätkät tulevat käsitellyiksi.
     /// </summary>
     public static List<Utterance> CollapseRepeats(IReadOnlyList<Utterance> utterances) =>
-        [.. utterances.Select(u => u with { Text = CollapseRepeats(u.Text) })];
+        [.. utterances.Select(u => u with { Text = CollapseRepeats(u.Text), Words = null })];
 
     /// <summary>
     /// Supistaa yhden tekstin toistosilmukat; teksti ilman toistoja palautetaan sellaisenaan.
@@ -113,7 +100,7 @@ public static partial class TranscriptBuilder
         foreach (var next in mic.Concat(speakers).OrderBy(u => u.Start))
         {
             if (merged.Count > 0 && merged[^1].Speaker == next.Speaker)
-                merged[^1] = merged[^1] with { End = next.End, Text = $"{merged[^1].Text} {next.Text}" };
+                merged[^1] = merged[^1] with { End = next.End, Text = $"{merged[^1].Text} {next.Text}", Words = null };
             else
                 merged.Add(next);
         }

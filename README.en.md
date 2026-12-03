@@ -157,7 +157,10 @@ näkymä** returns to the simple view. The chosen view is remembered.
 5. The text is shown in the app and saved to the output folder (default
    `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The
    recording is kept next to it as a `nauhoitus.wav` file and can be
-   transcribed again with **Litteroi tiedosto…** (transcribe file). The same
+   transcribed again with **Litteroi tiedosto…** (transcribe file). A
+   `nauhoitus.whisper.json` file with Whisper's raw output (the full text of
+   the transcript with word timings) is saved next to it; it is as sensitive
+   as the transcript, so delete it together with the recording. The same
    button also transcribes audio files from elsewhere (MP3, M4A, WMA or
    WAV).
 6. Review the text: underlined words highlighted in yellow were recognised

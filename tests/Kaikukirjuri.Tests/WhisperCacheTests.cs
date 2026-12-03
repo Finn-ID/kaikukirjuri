@@ -26,6 +26,22 @@ public class WhisperCacheTests
     }
 
     [Fact]
+    public async Task Cache_keeps_word_timings_and_reads_an_older_cache_without_them()
+    {
+        var wav = Path.Combine(Directory.CreateTempSubdirectory().FullName, "x nauhoitus.wav");
+        var words = new TimedWord[] { new(TimeSpan.FromSeconds(1.2), TimeSpan.FromSeconds(1.5), "Terve,"), new(TimeSpan.FromSeconds(1.6), TimeSpan.FromSeconds(2), "kuuluuko?") };
+        var speakers = new[] { new Utterance(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.5), "Muut", "Terve, kuuluuko?", words) };
+
+        await WhisperCache.SaveAsync(wav, [], speakers, CancellationToken.None);
+        var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None);
+
+        Assert.Equal(words, cached!.Speakers.Single().Words);
+
+        await File.WriteAllTextAsync(WhisperCache.PathFor(wav), """{"Version":1,"Microphone":[],"Speakers":[{"Start":"00:00:01","End":"00:00:02","Text":"Terve","Words":null}]}""");
+        Assert.Null((await WhisperCache.LoadAsync(wav, CancellationToken.None))!.Speakers.Single().Words);
+    }
+
+    [Fact]
     public async Task Loading_without_a_cache_gives_null_and_a_wrong_version_is_an_error()
     {
         var wav = Path.Combine(Directory.CreateTempSubdirectory().FullName, "x.wav");

@@ -403,7 +403,7 @@
                         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,8">
                             <TextBlock Text="Tallennuskansio" VerticalAlignment="Center" />
                             <Label Style="{StaticResource InfoIcon}" Margin="4,0,0,0"
-                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat, esim. C:\Users\nimi\Kaikukirjuri. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite tallennetaan oletuskansioon." />
+                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat; äänitteen viereen tallentuu myös Whisperin raakatulos (… nauhoitus.whisper.json), esim. C:\Users\nimi\Kaikukirjuri. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite tallennetaan oletuskansioon." />
                         </StackPanel>
                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="OutputFolderBox" IsReadOnly="True" Margin="0,0,8,8" AutomationProperties.Name="Tallennuskansio" />
                         <Button Grid.Row="0" Grid.Column="2" Content="Selaa…" Click="OnBrowseFolderClick" Margin="0,0,0,8" />

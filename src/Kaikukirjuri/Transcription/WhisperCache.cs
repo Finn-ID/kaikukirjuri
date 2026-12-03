@@ -46,9 +46,9 @@ public static class WhisperCache
             [.. cache.Speakers.Select(s => ToUtterance(s, speaker))]);
     }
 
-    private static CachedSegment ToSegment(Utterance utterance) => new(utterance.Start, utterance.End, utterance.Text, null);
+    private static CachedSegment ToSegment(Utterance utterance) => new(utterance.Start, utterance.End, utterance.Text, utterance.Words);
 
-    private static Utterance ToUtterance(CachedSegment segment, string speaker) => new(segment.Start, segment.End, speaker, segment.Text);
+    private static Utterance ToUtterance(CachedSegment segment, string speaker) => new(segment.Start, segment.End, speaker, segment.Text, segment.Words);
 
     private const string Extension = ".whisper.json";
     private const int CurrentVersion = 1;
@@ -59,12 +59,9 @@ public static class WhisperCache
 
 /// <summary>
 /// One Whisper segment as cached: track-relative timings and text (uncertain words marked as in the transcript).
-/// <paramref name="Words"/> is reserved for word or token timings and is null until Whisper is asked for them.
+/// <paramref name="Words"/> holds the word timings, or is null for a segment without them (a cache written before word timings existed).
 /// </summary>
-public sealed record CachedSegment(TimeSpan Start, TimeSpan End, string Text, IReadOnlyList<CachedWord>? Words);
-
-/// <summary>One word with its own timing inside a <see cref="CachedSegment"/>.</summary>
-public sealed record CachedWord(TimeSpan Start, TimeSpan End, string Text);
+public sealed record CachedSegment(TimeSpan Start, TimeSpan End, string Text, IReadOnlyList<TimedWord>? Words);
 
 /// <summary>The cached segments of both tracks as utterances.</summary>
 public sealed record CachedTranscription(IReadOnlyList<Utterance> Microphone, IReadOnlyList<Utterance> Speakers);

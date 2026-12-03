@@ -1,3 +1,4 @@
+using System.IO;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
@@ -17,13 +18,37 @@ namespace Kaikukirjuri.Transcription;
 public sealed class Transcriber : IDisposable
 {
     /// <param name="vocabulary">Nimet ja termit Whisperille vihjeeksi; tyhjä = ei vihjettä.</param>
-    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null)
+    /// <param name="wordTimings">Ask Whisper for token timestamps and give every utterance timed words; false = segment timings only.</param>
+    /// <param name="dtw">Use DTW timestamps for the word timings when the model has a matching alignment-heads preset;
+    /// false = plain token timestamps. Ignored when <paramref name="wordTimings"/> is false.</param>
+    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null, bool wordTimings = true, bool dtw = true)
     {
         RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
-        whisperFactory = WhisperFactory.FromPath(whisperModelPath);
+        var heads = wordTimings && dtw ? DtwPresetFor(whisperModelPath) : WhisperAlignmentHeadsPreset.None;
+        whisperFactory = WhisperFactory.FromPath(whisperModelPath, new WhisperFactoryOptions
+        {
+            UseFlashAttention = false,
+            UseDtwTimeStamps = heads != WhisperAlignmentHeadsPreset.None,
+            HeadsPreset = heads,
+        });
         vadFactory = WhisperVadFactory.FromPath(vadModelPath);
         this.vocabulary = string.IsNullOrWhiteSpace(vocabulary) ? null : vocabulary.Trim();
+        this.wordTimings = wordTimings;
+        dtwActive = heads != WhisperAlignmentHeadsPreset.None;
     }
+
+    /// <summary>
+    /// The DTW alignment-heads preset of a catalogue model by file name, or None for a model without one (the
+    /// Finnish-NLP fine-tunes, quantized or custom files), which then gets plain token timestamps. DTW does not
+    /// work with flash attention, which the transcriber never enables.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// DtwPresetFor(@"C:\models\ggml-large-v3-turbo.bin") // LargeV3Turbo
+    /// </code>
+    /// </example>
+    internal static WhisperAlignmentHeadsPreset DtwPresetFor(string whisperModelPath) =>
+        DtwPresets.GetValueOrDefault(Path.GetFileName(whisperModelPath), WhisperAlignmentHeadsPreset.None);
 
     /// <summary>Ladatun ajoympäristön nimi ("Vulkan" tai "Cpu"); tyhjä ennen ensimmäistä mallin latausta.</summary>
     public static string LoadedRuntime => RuntimeOptions.LoadedLibrary?.ToString() ?? "";
@@ -48,24 +73,74 @@ public sealed class Transcriber : IDisposable
         if (speechSpans.Count == 0)
             return [];
         var builder = whisperFactory.CreateBuilder().WithLanguage("fi").WithProbabilities();
+        if (wordTimings)
+            builder = builder.WithTokenTimestamps();
         if (vocabulary is not null)
             builder = builder.WithPrompt(vocabulary);
         await using var processor = builder.Build();
         var utterances = new List<Utterance>();
         var done = TimeSpan.Zero;
-        foreach (var (start, end) in speechSpans)
+        foreach (var (spanStart, spanEnd) in speechSpans)
         {
-            await foreach (var segment in processor.ProcessAsync(Slice(samples16k, start, end), ct))
+            foreach (var (start, end) in WhisperWindows(samples16k, spanStart, spanEnd))
             {
-                var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
-                if (HasLetters(text))
-                    utterances.Add(new Utterance(start + segment.Start, start + segment.End, speaker, text));
-                speechProcessed?.Invoke(done + Min(segment.End, end - start));
+                await foreach (var segment in processor.ProcessAsync(Slice(samples16k, start, end), ct))
+                {
+                    var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
+                    if (HasLetters(text))
+                        utterances.Add(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)));
+                    speechProcessed?.Invoke(done + (start - spanStart) + Min(segment.End, end - start));
+                }
             }
-            done += end - start;
+            done += spanEnd - spanStart;
             speechProcessed?.Invoke(done);
         }
         return utterances;
+    }
+
+    /// <summary>
+    /// The pieces of a speech span to give Whisper one call each. Normally the whole span. With DTW timestamps whisper.cpp
+    /// stops after the first 30 s window of a call and drops the rest of the audio, so a longer span is cut into pieces
+    /// under 30 s, each cut at the quietest point near its end to avoid splitting a word.
+    /// </summary>
+    private IEnumerable<(TimeSpan Start, TimeSpan End)> WhisperWindows(float[] samples, TimeSpan start, TimeSpan end)
+    {
+        if (!dtwActive)
+        {
+            yield return (start, end);
+            yield break;
+        }
+        while (end - start > MaxDtwWindow)
+        {
+            var cut = QuietestPoint(samples, start + MaxDtwWindow - CutSearchLength, start + MaxDtwWindow);
+            yield return (start, cut);
+            start = cut;
+        }
+        yield return (start, end);
+    }
+
+    /// <summary>
+    /// The centre of the quietest 50 ms frame between <paramref name="from"/> and <paramref name="to"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// QuietestPoint(samples, TimeSpan.FromSeconds(22), TimeSpan.FromSeconds(28)); // e.g. 26.775 s, in a pause
+    /// </code>
+    /// </example>
+    internal static TimeSpan QuietestPoint(float[] samples, TimeSpan from, TimeSpan to)
+    {
+        var frame = SampleRate / 20;
+        var first = (int)(from.TotalSeconds * SampleRate);
+        var last = Math.Min((int)(to.TotalSeconds * SampleRate), samples.Length) - frame;
+        var best = first;
+        var bestLevel = float.MaxValue;
+        for (var i = first; i <= last; i += frame)
+        {
+            var level = 0f;
+            for (var j = i; j < i + frame; j++) level += Math.Abs(samples[j]);
+            if (level < bestLevel) (best, bestLevel) = (i, level);
+        }
+        return TimeSpan.FromSeconds((best + frame / 2.0) / SampleRate);
     }
 
     public void Dispose()
@@ -101,6 +176,15 @@ public sealed class Transcriber : IDisposable
         return merged;
     }
 
+    /// <summary>The timed words of a segment on the track timeline; null when word timings are off or the tokens do not match the text.</summary>
+    private List<TimedWord>? WordsOf(SegmentData segment, string text, TimeSpan chunkStart) =>
+        wordTimings ? WordTimings.Build(text, segment.Tokens.Select(ToTiming), chunkStart) : null;
+
+    private static TokenTiming ToTiming(WhisperToken token) =>
+        new(token.Text ?? "", Centiseconds(token.Start), Centiseconds(token.End), token.DtwTimestamp >= 0 ? Centiseconds(token.DtwTimestamp) : null);
+
+    private static TimeSpan Centiseconds(long value) => TimeSpan.FromMilliseconds(value * 10);
+
     private static float[] Slice(float[] samples, TimeSpan start, TimeSpan end) =>
         samples[(int)(start.TotalSeconds * SampleRate)..(int)(end.TotalSeconds * SampleRate)];
 
@@ -118,7 +202,16 @@ public sealed class Transcriber : IDisposable
     private readonly WhisperFactory whisperFactory;
     private readonly WhisperVadFactory vadFactory;
     private readonly string? vocabulary;
+    private readonly bool wordTimings;
+    private readonly bool dtwActive;
     private const int SampleRate = 16000;
+    private static readonly TimeSpan MaxDtwWindow = TimeSpan.FromSeconds(28);
+    private static readonly TimeSpan CutSearchLength = TimeSpan.FromSeconds(6);
+    private static readonly Dictionary<string, WhisperAlignmentHeadsPreset> DtwPresets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ggml-large-v3-turbo.bin"] = WhisperAlignmentHeadsPreset.LargeV3Turbo,
+        ["ggml-large-v3.bin"] = WhisperAlignmentHeadsPreset.LargeV3,
+    };
     private static readonly TimeSpan Margin = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan MergeGap = TimeSpan.FromSeconds(1);
     // shortcut: kiinteä -40 dBFS:n portti; jos käyttäjän mikrofonin taso on tätä hiljaisempi, puhe jää pois
