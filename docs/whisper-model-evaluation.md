@@ -26,6 +26,15 @@ muunnettiin whisper.cpp:n `convert-h5-to-ggml.py`-skriptillä F16-muotoon
 (3,1 Gt). `vocab.json` tuotettiin `tokenizer.json`:sta ja mel-suodattimet
 otettiin turbo-mallin GGML-tiedostosta. DTW toimii `LargeV3`-heads-esiasetuksella.
 
+## Menetelmä
+
+- Mallit ajettiin sovelluksen oman `Transcriber`-koodipolun kautta Vulkan-GPU:lla,
+  yksi ajo kerrallaan.
+- Kaikille malleille käytettiin samaa tekstin normalisointia (isot ja pienet
+  kirjaimet sekä välimerkit).
+- Ajat mitattiin kehityskoneella. Samaan aikaan ajettiin muuta raskasta
+  CPU-työtä, joten ajat ovat suuntaa-antavia.
+
 ## Tulokset
 
 | Malli | FLEURS fi_fi, 306 lausetta: WER / CER | SKN, 150 jaksoa: WER / CER | 27,6 minuutin kokous | Muistin huippukäyttö | Koko |
@@ -36,13 +45,25 @@ otettiin turbo-mallin GGML-tiedostosta. DTW toimii `LargeV3`-heads-esiasetuksell
 Tekijöiden ilmoittamat WER-arvot: SKN 19,4 (large-v3: 40,4), FLEURS 7,6 (7,4),
 VoxPopuli 11,1 (12,7).
 
-Arvioimatta jäivät Finnish-NLP:n mallit, pohjana oleva large-v3 ja Common Voice.
+Havainnot:
+
+- Kokousäänitteessä ei havaittu silmukoita eikä hallusinaatioita.
+- Samassa äänitteessä GAIK tuotti 168 segmenttiä, kun turbo tuotti 303.
+- SKN-testiaineisto on 1960–70-lukujen murrehaastatteluja iäkkäiltä puhujilta,
+  ei kokouspuhetta. SKN-tulos ei siksi suoraan kerro kokousten tarkkuudesta.
+
+Arvioimatta jäivät Finnish-NLP:n mallit ja pohjana oleva large-v3. Common Voice
+fi jätettiin pois, koska sen lataus vaatii kirjautumista edellyttävän (gated)
+käyttösopimuksen hyväksymisen.
 
 ## Miksi mallia ei otettu käyttöön
 
 - Hyöty koskee pääasiassa vahvoja murteita. Yleiskielellä parannus on pieni.
-- Malli on 1,4 kertaa hitaampi: tunnin kokouksessa noin 14 minuuttia 10
-  sijaan, mikä ylittää nopeusbudjetin.
+- Malli on hitaampi. 27,6 minuutin kokouksessa turbo kesti 486 s ja GAIK 698 s,
+  eli GAIK on noin 1,4 kertaa hitaampi. Kehityskoneella se tarkoittaa noin 18
+  minuuttia turbolla ja 25 minuuttia GAIK:lla kokoustuntia kohti. Sovelluksen
+  nopeusbudjetti on noin 10 minuuttia kokoustuntia kohti vertailukoneella, ja
+  1,4-kertainen aika nostaisi sen noin 14 minuuttiin, mikä ylittää budjetin.
 - Malli tarvitsee 5,9 Gt muistia.
 - Julkista GGML-jakelupaikkaa ei ole, joten Finn-ID:n pitäisi julkaista itse
   muunnettu 3,1 Gt:n tiedosto.
