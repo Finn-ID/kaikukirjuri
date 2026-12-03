@@ -9,7 +9,7 @@ public class SpeakerCountLabelTests
     {
         var (caption, help) = SpeakerCountLabel.For(MeetingMode.Remote);
 
-        Assert.Equal("Muita puhujia", caption);
+        Assert.Equal("Muita puhujia enintään", caption);
         Assert.Contains("sinua ei lasketa", help);
     }
 
@@ -18,7 +18,19 @@ public class SpeakerCountLabelTests
     {
         var (caption, help) = SpeakerCountLabel.For(MeetingMode.Room);
 
-        Assert.Equal("Puhujia huoneessa", caption);
+        Assert.Equal("Puhujia huoneessa enintään", caption);
         Assert.Contains("sinä mukaan lukien", help);
+    }
+
+    [Theory]
+    [InlineData(MeetingMode.Remote)]
+    [InlineData(MeetingMode.Room)]
+    public void Help_says_the_number_is_a_maximum_and_what_an_empty_field_does(MeetingMode mode)
+    {
+        var (_, help) = SpeakerCountLabel.For(mode);
+
+        Assert.Contains("Enintään", help);
+        Assert.Contains("osallistujaluettelosta", help);
+        Assert.Contains("automaattisesti", help);
     }
 }

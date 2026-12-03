@@ -142,10 +142,13 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    ja palaveritila: **Etäpalaveri** (Teams, Zoom, Meet tai puhelu;
    mikrofonissa puhut vain sinä) tai **Neuvotteluhuone** (pöytämikrofoni
    kuulee kaikki paikalla olijat, ja heidät erotellaan puhujiksi
-   **Huone 1**, **Huone 2** …). Puhujamäärän voi antaa, jos se on tiedossa:
-   etäpalaverissa **Muita puhujia** (kaiuttimista kuuluvat, sinua ei
-   lasketa), neuvotteluhuoneessa **Puhujia huoneessa** (mikrofoniin
-   puhuvat, sinä mukaan lukien); tyhjänä määrä tunnistetaan
+   **Huone 1**, **Huone 2** …). Puhujien enimmäismäärän
+   voi antaa: etäpalaverissa **Muita puhujia enintään** (kaiuttimista kuuluvat,
+   sinua ei lasketa), neuvotteluhuoneessa **Puhujia huoneessa enintään**
+   (mikrofoniin puhuvat, sinä mukaan lukien). Puhujia tunnistetaan
+   enintään tämän verran, mutta vähemmänkin, jos ääniä on vähemmän.
+   Tyhjänä enimmäismäärä lasketaan osallistujaluettelosta (etäpalaverissa
+   sinua ei lasketa), ja ilman luetteloakin puhujat tunnistetaan
    automaattisesti. Kenttien vieressä olevan ⓘ-kuvakkeen vihje kertoo,
    mitä kenttään syötetään (hiirellä tai Tab-näppäimellä). Halutessasi
    anna palaverin **Otsikko** (tulee tiedostonimiin ja tekstin

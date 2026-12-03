@@ -141,8 +141,11 @@ näkymä** returns to the simple view. The chosen view is remembered.
    uses) and the meeting mode: **Etäpalaveri** (remote meeting: Teams, Zoom,
    Meet or a phone call; only you speak into the microphone) or
    **Neuvotteluhuone** (conference room: a table microphone hears everyone
-   present, and they are separated as speakers). You can give the number of
-   speakers if you know it; when left empty it is detected automatically.
+   present, and they are separated as speakers). You can give the most
+   speakers there can be: at most that many are recognised, fewer if there
+   are fewer voices. When left empty the maximum is taken from the
+   participant list (in a remote meeting you are not counted), and without
+   a list the speakers are detected automatically.
    Optionally give the meeting a **title** (used in file names and the
    heading of the text) and **participants** (comma-separated; written to
    the text and used to help recognise names).

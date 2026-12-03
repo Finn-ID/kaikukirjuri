@@ -40,7 +40,7 @@ public static class TranscriptionJob
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
-            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, options.SpeakerCount, status), ct);
+            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), status), ct);
 
             using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
             status.Report("Litteroi… etsitään puhetta");
@@ -157,20 +157,41 @@ public static class TranscriptionJob
     }
 
     /// <summary>
+    /// The most speakers the diarized track may have: the speaker-count field when it is filled, else the number of
+    /// names in the participant list, and null (no limit) when neither gives a usable number (a
+    /// field value below 1 counts as empty). In a remote meeting
+    /// with a microphone track the user is not counted, because that track is "Minä"; in a room meeting, and in an
+    /// external file that has no microphone track, every participant is on the diarized track and is counted.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// MaxSpeakers(new TranscriptionOptions(null, folder, Participants: "Matti, Liisa, Pekka"), hasMicrophone: true) // 2 in a remote meeting
+    /// </code>
+    /// </example>
+    internal static int? MaxSpeakers(TranscriptionOptions options, bool hasMicrophone)
+    {
+        if (options.SpeakerCount is >= 1 and var count)
+            return count;
+        var names = Terms(options.Participants).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var others = options.Mode == MeetingMode.Remote && hasMicrophone ? names - 1 : names;
+        return others >= 1 ? others : null;
+    }
+
+    /// <summary>
     /// Erottelee puhujat peräkkäin prosessorilla: neuvotteluhuoneessa ensin mikrofoniraita, sitten kaiutinraita.
-    /// Annettu puhujamäärä koskee neuvotteluhuoneessa mikrofoniraitaa (käyttäjä mukaan lukien) ja muuten kaiutinraitaa
+    /// Puhujamäärän yläraja koskee neuvotteluhuoneessa mikrofoniraitaa (käyttäjä mukaan lukien) ja muuten kaiutinraitaa
     /// (käyttäjää ei lasketa); toinen tunnistetaan automaattisesti.
     /// </summary>
-    private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? speakerCount, IProgress<string> status) =>
+    private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? maxSpeakers, IProgress<string> status) =>
         room
-            ? (DiarizeOrEmpty(microphone, speakerCount, status), DiarizeOrEmpty(speakers, null, status))
-            : ([], DiarizeOrEmpty(speakers, speakerCount, status));
+            ? (DiarizeOrEmpty(microphone, maxSpeakers, status), DiarizeOrEmpty(speakers, null, status))
+            : ([], DiarizeOrEmpty(speakers, maxSpeakers, status));
 
-    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? speakerCount, IProgress<string> status)
+    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? maxSpeakers, IProgress<string> status)
     {
         try
         {
-            using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, speakerCount: speakerCount);
+            using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, maxSpeakers: maxSpeakers);
             return diarizer.Diarize(speakers);
         }
         catch (Exception e)
@@ -258,9 +279,10 @@ public static class TranscriptionJob
 
 /// <summary>
 /// Litterointiajon asetukset: Whisper-mallin polku (null = oletus), tekstitiedoston tallennuskansio,
-/// valinnainen sanasto Whisperille vihjeeksi, puhujien määrä (null = tunnistetaan automaattisesti; koskee
-/// etäpalaverissa kaiutinraitaa ja neuvotteluhuoneessa mikrofoniraitaa), palaveritila sekä palaverin
-/// valinnainen otsikko ja pilkuilla eroteltu osallistujalista (otsakkeeseen ja Whisperin vihjeeseen).
+/// valinnainen sanasto Whisperille vihjeeksi, puhujien enimmäismäärä (null = ylärajaa ei anneta; koskee
+/// etäpalaverissa kaiutinraitaa ja neuvotteluhuoneessa mikrofoniraitaa; puhujia voi olla vähemmänkin), palaveritila
+/// sekä palaverin valinnainen otsikko ja pilkuilla eroteltu osallistujalista (otsakkeeseen ja Whisperin vihjeeseen;
+/// jos puhujamäärä puuttuu, osallistujien määrästä johdetaan yläraja, katso <see cref="TranscriptionJob.MaxSpeakers"/>).
 /// </summary>
 public sealed record TranscriptionOptions(
     string? WhisperModelPath,

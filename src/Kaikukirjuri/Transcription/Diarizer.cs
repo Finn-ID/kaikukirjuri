@@ -4,22 +4,25 @@ namespace Kaikukirjuri.Transcription;
 
 /// <summary>
 /// Erottelee puhujat 16 kHz:n monoäänestä sherpa-onnxilla (pyannote-segmentointi + puhujaupotukset).
-/// Puhujien määrää ei tarvitse tietää etukäteen; ryhmittely käyttää etäisyyskynnystä.
+/// Sherpa ryhmitellään tarkoituksella matalalla kynnyksellä, jolloin puhujia syntyy liikaa, ja sen jälkeen
+/// <see cref="SpeakerClustering"/> yhdistää samalta kuulostavat puhujat, liittää lähes mykät puhujat lähimpään
+/// ja rajaa puhujien määrän enintään annettuun lukuun. Puhujien määrää ei tarvitse tietää etukäteen.
 /// </summary>
 /// <example>
 /// <code>
-/// using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath);
+/// using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, maxSpeakers: 4);
 /// foreach (var span in diarizer.Diarize(samples)) Console.WriteLine($"{span.Speaker}: {span.Start}-{span.End}");
 /// </code>
 /// </example>
 public sealed class Diarizer : IDisposable
 {
     /// <summary>Loads the segmentation and speaker embedding models and sets how speakers are clustered.</summary>
-    /// <param name="clusteringThreshold">Puhujaupotusten etäisyyskynnys, kun puhujamäärää ei tiedetä: pienempi arvo tuottaa enemmän puhujia.</param>
-    /// <param name="speakerCount">Tunnettu puhujien määrä; kun se annetaan, ryhmittely tuottaa täsmälleen sen verran puhujia eikä kynnystä käytetä.</param>
+    /// <param name="clusteringThreshold">Distance threshold of sherpa's own clustering; deliberately low so that speakers are over-split before <see cref="SpeakerClustering"/> merges them.</param>
+    /// <param name="maxSpeakers">The most speakers to return; null for no limit. The result may have fewer speakers.</param>
     /// <param name="windowShiftRatio">Step of the 10 s segmentation window as a fraction of the window; smaller is more accurate and slower.</param>
     /// <param name="minDurationOn">Shortest speech segment in seconds that is kept; shorter ones are dropped.</param>
-    public Diarizer(string segmentationModelPath, string embeddingModelPath, float clusteringThreshold = DefaultClusteringThreshold, int? speakerCount = null, float windowShiftRatio = DefaultWindowShiftRatio, float minDurationOn = DefaultMinDurationOn)
+    /// <param name="refinement">Merge limit and small-speaker cutoffs; null uses <see cref="SpeakerRefinement.Default"/>.</param>
+    public Diarizer(string segmentationModelPath, string embeddingModelPath, float clusteringThreshold = DefaultClusteringThreshold, int? maxSpeakers = null, float windowShiftRatio = DefaultWindowShiftRatio, float minDurationOn = DefaultMinDurationOn, SpeakerRefinement? refinement = null)
     {
         var config = new OfflineSpeakerDiarizationConfig();
         config.Segmentation.Pyannote.Model = segmentationModelPath;
@@ -27,33 +30,99 @@ public sealed class Diarizer : IDisposable
         config.Segmentation.NumThreads = Threads;
         config.Embedding.Model = embeddingModelPath;
         config.Embedding.NumThreads = Threads;
-        config.Clustering.NumClusters = speakerCount ?? -1;
+        config.Clustering.NumClusters = -1;
         config.Clustering.Threshold = clusteringThreshold;
         config.MinDurationOn = minDurationOn;
         diarization = new OfflineSpeakerDiarization(config);
+        this.embeddingModelPath = embeddingModelPath;
+        this.maxSpeakers = maxSpeakers;
+        this.refinement = refinement ?? SpeakerRefinement.Default;
     }
 
     /// <summary>
-    /// Palauttaa puhejaksot alkuajan mukaan järjestettyinä; hiljaisuudelle tyhjän listan.
+    /// Returns the speech spans ordered by start time, with merged speakers and a confidence on every span that
+    /// could be embedded; an empty list for silence.
     /// </summary>
-    public List<SpeakerSpan> Diarize(float[] samples16k) =>
+    public List<SpeakerSpan> Diarize(float[] samples16k)
+    {
+        var spans = Split(samples16k);
+        return spans.Count == 0 ? spans : SpeakerClustering.Refine(spans, Embed(samples16k, spans), refinement, maxSpeakers);
+    }
+
+    /// <summary>The over-split result of sherpa's own clustering, ordered by start time; the first step of <see cref="Diarize"/>.</summary>
+    public List<SpeakerSpan> Split(float[] samples16k) =>
         [.. diarization.Process(samples16k)
             .Select(s => new SpeakerSpan(TimeSpan.FromSeconds(s.Start), TimeSpan.FromSeconds(s.End), s.Speaker))
             .OrderBy(s => s.Start)];
 
-    public void Dispose() => diarization.Dispose();
+    /// <summary>
+    /// One speaker embedding per span, in the same order, or null for a span shorter than <see cref="MinEmbeddedSeconds"/>;
+    /// a span longer than <see cref="MaxEmbeddedSeconds"/> is embedded from its middle part.
+    /// </summary>
+    public List<float[]?> Embed(float[] samples16k, IReadOnlyList<SpeakerSpan> spans)
+    {
+        extractor ??= CreateExtractor(embeddingModelPath);
+        return [.. spans.Select(s => EmbedSpan(extractor, samples16k, s))];
+    }
+
+    /// <summary>Releases the native diarization and embedding models.</summary>
+    public void Dispose()
+    {
+        diarization.Dispose();
+        extractor?.Dispose();
+    }
+
+    /// <summary>The embedding of one span, or null when it is too short or the model has too little audio to answer.</summary>
+    private static float[]? EmbedSpan(SpeakerEmbeddingExtractor extractor, float[] samples, SpeakerSpan span)
+    {
+        var duration = (span.End - span.Start).TotalSeconds;
+        if (duration < MinEmbeddedSeconds)
+            return null;
+        var length = (int)(Math.Min(duration, MaxEmbeddedSeconds) * SampleRate);
+        var start = (int)((span.Start.TotalSeconds + (duration - length / (double)SampleRate) / 2) * SampleRate);
+        start = Math.Clamp(start, 0, Math.Max(0, samples.Length - length));
+        length = Math.Min(length, samples.Length - start);
+        if (length < MinEmbeddedSeconds * SampleRate)
+            return null;
+
+        using var stream = extractor.CreateStream();
+        stream.AcceptWaveform(SampleRate, samples[start..(start + length)]);
+        stream.InputFinished();
+        return extractor.IsReady(stream) ? extractor.Compute(stream) : null;
+    }
+
+    /// <summary>Loads the speaker embedding model for embedding single spans.</summary>
+    private static SpeakerEmbeddingExtractor CreateExtractor(string modelPath)
+    {
+        var config = new SpeakerEmbeddingExtractorConfig { Model = modelPath, NumThreads = Threads };
+        return new SpeakerEmbeddingExtractor(config);
+    }
 
     private readonly OfflineSpeakerDiarization diarization;
+    private readonly string embeddingModelPath;
+    private readonly int? maxSpeakers;
+    private readonly SpeakerRefinement refinement;
+    private SpeakerEmbeddingExtractor? extractor;
+
+    /// <summary>Spans shorter than this get no embedding: a very short clip says little about the voice.</summary>
+    public const double MinEmbeddedSeconds = 1.0;
+
+    /// <summary>Longest part of a span that is embedded, to bound the cost of long monologues.</summary>
+    public const double MaxEmbeddedSeconds = 10.0;
+
+    private const int SampleRate = 16000;
+
     /// <summary>
-    /// Clustering distance threshold for the CAM++ zh_en embedding model with <see cref="DefaultWindowShiftRatio"/>,
-    /// tuned on seven AMI meetings (English, 3-5 speakers) and four Finnish meetings with known participant counts.
-    /// Thresholds below 0.9 split speakers (0.8 gave two speakers too many on average, 0.875 still 0.9 too many
-    /// and a clearly higher diarization error), while 0.9 and 0.95 give the lowest error. The cost is that 0.9 merges
-    /// speakers more often than 0.85 does: it merged half a speaker per Finnish meeting on average, and it merges two
-    /// of the three speakers of the 10 minute test podcast, which 0.85 and below keep apart. The best value depends on
-    /// the window shift and on the embedding model.
+    /// Clustering distance threshold of sherpa's own clustering, deliberately low so that it over-splits and
+    /// <see cref="SpeakerClustering"/> merges the pieces. Measured with the CAM++ zh_en embedding model and
+    /// <see cref="DefaultWindowShiftRatio"/> on seven AMI meetings (English, 3-5 speakers), four Finnish meetings with
+    /// known speaker counts and the 10 minute test podcast (3 speakers). Without the post-clustering the best
+    /// sherpa threshold was 0.9, which sat next to a cliff (0.875 gave a clearly higher diarization error, and 0.9 merged
+    /// two of the podcast's three speakers). With <see cref="SpeakerRefinement.Default"/>, thresholds 0.75 to 0.85 all
+    /// give the right counts on the Finnish meetings and the podcast and an AMI diarization error at or below that of 0.9;
+    /// 0.75 had the lowest error.
     /// </summary>
-    public const float DefaultClusteringThreshold = 0.9f;
+    public const float DefaultClusteringThreshold = 0.75f;
 
     /// <summary>
     /// Step of the 10 s segmentation window as a fraction of the window. 0.25 lowered the diarization error on the

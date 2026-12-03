@@ -67,8 +67,13 @@ public class DiarizationSweepTests
         process.Refresh();
         var cpu = (process.TotalProcessorTime - cpuBefore).TotalSeconds;
 
+        return ScoreSpans(spans, reference, wall, cpu, samples.Length / 16000.0);
+    }
+
+    /// <summary>Scores diarization spans against the reference; the times are carried into the score as given.</summary>
+    internal static SweepScore ScoreSpans(IReadOnlyList<SpeakerSpan> spans, Reference reference, double wall, double cpu, double seconds)
+    {
         var detected = spans.Select(s => s.Speaker).Distinct().Count();
-        var seconds = samples.Length / 16000.0;
         if (reference.Segments is not { } segments)
             return new SweepScore(detected, detected - reference.SpeakerCount!.Value, null, null, null, null, wall, cpu, seconds);
 
@@ -80,7 +85,7 @@ public class DiarizationSweepTests
     }
 
     /// <summary>Reads the reference next to the recording: an RTTM file, else a .speakers file with the speaker count; null when neither exists.</summary>
-    private static Reference? ReadReference(string wav)
+    internal static Reference? ReadReference(string wav)
     {
         var rttm = Path.ChangeExtension(wav, ".rttm");
         var speakers = Path.ChangeExtension(wav, ".speakers");
@@ -121,23 +126,23 @@ public class DiarizationSweepTests
     private static string ModelName(SweepConfiguration c) => Path.GetFileNameWithoutExtension(c.EmbeddingPath);
 
     /// <summary>An optional number as an invariant-culture CSV cell; empty when there is no value.</summary>
-    private static string Cell(double? value) => value is { } v ? v.ToString("F4", CultureInfo.InvariantCulture) : "";
+    internal static string Cell(double? value) => value is { } v ? v.ToString("F4", CultureInfo.InvariantCulture) : "";
 
     /// <summary>Parses a number with a dot as the decimal separator regardless of the machine culture.</summary>
-    private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+    internal static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
 
     /// <summary>Formats interpolated text with the invariant culture.</summary>
-    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+    internal static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The value of an environment variable, or null when it is unset or empty.</summary>
-    private static string? Variable(string name) =>
+    internal static string? Variable(string name) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
 
     private const string Header = "recording,model,threshold,min_duration_on,window_shift,speakers,count_error,der,der_collar,jer,jer_collar,wall_s,cpu_s,audio_s";
 
     private sealed record SweepConfiguration(string EmbeddingPath, float Threshold, float MinDurationOn, float WindowShift);
 
-    private sealed record Reference(List<RttmSegment>? Segments, int? SpeakerCount);
+    internal sealed record Reference(List<RttmSegment>? Segments, int? SpeakerCount);
 
-    private sealed record SweepScore(int Detected, int CountError, double? Der, double? DerCollar, double? Jer, double? JerCollar, double WallSeconds, double CpuSeconds, double AudioSeconds);
+    internal sealed record SweepScore(int Detected, int CountError, double? Der, double? DerCollar, double? Jer, double? JerCollar, double WallSeconds, double CpuSeconds, double AudioSeconds);
 }
