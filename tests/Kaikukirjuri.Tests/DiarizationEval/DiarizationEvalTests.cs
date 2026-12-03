@@ -14,7 +14,7 @@ namespace Kaikukirjuri.Tests.DiarizationEval;
 ///   x.wav              the app's stereo recording (right channel is diarized) or a mono/other WAV
 ///   x.rttm             optional reference RTTM: gives speaker count, DER and JER
 ///   x.reference.txt    optional hand-corrected copy of the app's transcript text: gives speaker count and WDER
-///   (cache)            the Whisper cache the app writes in its own cache folder, keyed by the recording's full path; needed for WDER
+///   (cache)            the Whisper cache, keyed by the recording's full path; needed for WDER. Read from a "cache" folder inside the eval folder when it exists, else from the app's own cache folder
 ///
 /// Optional variables: KAIKUKIRJURI_EMBEDDING (embedding model path), KAIKUKIRJURI_THRESHOLD, KAIKUKIRJURI_SPEAKERS
 /// (known speaker count) and KAIKUKIRJURI_WINDOW_SHIFT.
@@ -80,15 +80,22 @@ public class DiarizationEvalTests(ITestOutputHelper output)
     {
         var reference = new LineReference(referenceText);
         output.WriteLine(Invariant($"  speaker count error {spans.Select(s => s.Speaker).Distinct().Count() - reference.Speakers.Count:+0;-0;0} (reference lines)"));
-        var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None);
+        var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None, EvalCacheFolder(wav));
         if (cached is null)
         {
-            output.WriteLine("  WDER skipped: the app has no Whisper cache for this recording path");
+            output.WriteLine("  WDER skipped: no Whisper cache found for this recording path");
             return;
         }
         var (_, theirs) = TranscriptionJob.LabelTracks(cached.Microphone, cached.Speakers, [], spans, room: false);
         var words = reference.PairWords(theirs);
         output.WriteLine(Invariant($"  WDER {DiarizationScoring.Wder(words):P1} over {words.Count} words"));
+    }
+
+    /// <summary>The "cache" folder next to the recording when it exists, so that an eval case can carry its own Whisper cache; else null, which means the app's cache folder.</summary>
+    private static string? EvalCacheFolder(string wav)
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(wav)!, "cache");
+        return Directory.Exists(folder) ? folder : null;
     }
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
