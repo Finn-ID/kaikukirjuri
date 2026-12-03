@@ -22,12 +22,15 @@ namespace Kaikukirjuri.Transcription;
 public static class TranscriptionJob
 {
     /// <param name="fraction">Whisper-vaiheen edistyminen 0–1 (esim. tehtäväpalkin edistymispalkkiin); valinnainen.</param>
+    /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
     /// <returns>
-    /// Teksti näkymää varten, jossa epävarmat sanat on merkitty <see cref="UncertainWords"/>-merkeillä, ja
+    /// Teksti näkymää varten, jossa epävarmat sanat ja epävarmat puhujarivit on merkitty
+    /// <see cref="UncertainWords"/>- ja <see cref="UncertainSpeakers"/>-merkeillä, ja
     /// tallennetun tiedoston polku; tiedostossa on sama teksti ilman merkkejä.
     /// </returns>
-    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null)
+    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null)
     {
+        warnings ??= status;
         if (Queue.CurrentCount == 0)
             status.Report("Odottaa vuoroaan: edellinen litterointi on kesken");
         await Queue.WaitAsync(ct);
@@ -40,7 +43,7 @@ public static class TranscriptionJob
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
-            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, status, ct);
+            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, warnings, ct);
             var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), ct);
 
             using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
@@ -51,7 +54,7 @@ public static class TranscriptionJob
             var micDuration = SpeechDuration(micSpeech);
             var mine = await transcriber.TranscribeAsync(microphone, micSpeech, TranscriptBuilder.MicrophoneLabel(options.Mode), report, ct);
             var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
-            await SaveCacheAsync(wavPath, options.Mode, mine, theirs, status, ct);
+            await SaveCacheAsync(wavPath, options.Mode, mine, theirs, warnings, ct);
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
@@ -139,9 +142,9 @@ public static class TranscriptionJob
     }
 
     /// <summary>
-    /// Saves the Whisper output next to the recording; a failure is reported on the status line but does not fail the transcription.
+    /// Saves the Whisper output next to the recording; a failure is reported as a warning but does not fail the transcription.
     /// </summary>
-    private static async Task SaveCacheAsync(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> status, CancellationToken ct)
+    private static async Task SaveCacheAsync(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> warnings, CancellationToken ct)
     {
         try
         {
@@ -149,7 +152,7 @@ public static class TranscriptionJob
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            status.Report($"Whisper-välimuistia ei tallennettu: {e.Message}");
+            warnings.Report($"Whisper-välimuistia ei tallennettu, joten puhujia ei voi erotella uudelleen: {e.Message}");
         }
     }
 
@@ -218,7 +221,7 @@ public static class TranscriptionJob
         {
             await WriteTextAsync(temporary, text, ct);
             if (File.Exists(path))
-                File.Replace(temporary, path, OutputFiles.NextFreePath(Path.GetDirectoryName(path)!, BackupFileName(path)));
+                File.Replace(temporary, path, TranscriptFile.BackupPath(path));
             else
                 File.Move(temporary, path);
         }
@@ -227,10 +230,6 @@ public static class TranscriptionJob
             File.Delete(temporary);
         }
     }
-
-    /// <summary>"x litterointi.txt" → "x litterointi (ennen erottelua).txt".</summary>
-    private static string BackupFileName(string transcriptPath) =>
-        $"{Path.GetFileNameWithoutExtension(transcriptPath)} (ennen erottelua){Path.GetExtension(transcriptPath)}";
 
     /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; muu nimi saa päätteen " litterointi".</summary>
     /// <remarks>Vain viimeinen " nauhoitus" vaihdetaan, jotta sama sana otsikossa säilyy.</remarks>
@@ -274,10 +273,10 @@ public static class TranscriptionJob
             : ([], diarize(speakers, maxSpeakers));
 
     /// <summary>
-    /// Diarizes one track; a failure is reported on the status line and gives no spans, so that the transcription still
+    /// Diarizes one track; a failure is reported as a warning and gives no spans, so that the transcription still
     /// finishes (all speakers get the neutral label). A cancellation is not a failure and propagates.
     /// </summary>
-    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? maxSpeakers, IProgress<string> status, CancellationToken ct)
+    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? maxSpeakers, IProgress<string> warnings, CancellationToken ct)
     {
         try
         {
@@ -285,7 +284,7 @@ public static class TranscriptionJob
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            status.Report($"Puhujia ei eroteltu: {e.Message}");
+            warnings.Report($"Puhujia ei eroteltu: {e.Message}");
             return [];
         }
     }

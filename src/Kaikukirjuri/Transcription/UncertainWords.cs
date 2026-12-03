@@ -48,9 +48,9 @@ public static partial class UncertainWords
         return Word().Replace(text, m => probabilities[index++] < Threshold ? Wrap(m.Value) : m.Value);
     }
 
-    /// <summary>Poistaa epävarmuusmerkit tekstistä.</summary>
+    /// <summary>Poistaa epävarmuusmerkit tekstistä: epävarmat sanat ja epävarman puhujan rivimerkit (<see cref="UncertainSpeakers.Mark"/>).</summary>
     public static string Clean(string text) =>
-        text.Replace(Start.ToString(), "").Replace(End.ToString(), "");
+        text.Replace(Start.ToString(), "").Replace(End.ToString(), "").Replace(UncertainSpeakers.Mark.ToString(), "");
 
     /// <summary>
     /// Pilkkoo merkityn tekstin peräkkäisiksi osiksi ilman merkkejä, kukin tiedolla, onko osa epävarma.

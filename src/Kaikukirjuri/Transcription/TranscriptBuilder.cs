@@ -100,7 +100,7 @@ public static partial class TranscriptBuilder
         foreach (var next in mic.Concat(speakers).OrderBy(u => u.Start))
         {
             if (merged.Count > 0 && merged[^1].Speaker == next.Speaker)
-                merged[^1] = merged[^1] with { End = next.End, Text = $"{merged[^1].Text} {next.Text}", Words = null };
+                merged[^1] = merged[^1] with { End = next.End, Text = $"{merged[^1].Text} {next.Text}", Words = null, Confidence = MeanConfidence([(merged[^1].Confidence, merged[^1].End - merged[^1].Start), (next.Confidence, next.End - next.Start)]) };
             else
                 merged.Add(next);
         }
@@ -131,12 +131,17 @@ public static partial class TranscriptBuilder
         return text.ToString();
     }
 
-    /// <summary>The speaker lines "[hh:mm:ss] Puhuja: teksti" of the utterances, each ending in CRLF; the part of <see cref="Format"/> below the heading.</summary>
+    /// <summary>
+    /// The speaker lines "[hh:mm:ss] Puhuja: teksti" of the utterances, each ending in CRLF; the part of <see cref="Format"/> below the heading.
+    /// A line whose speaker is doubtful (see <see cref="UncertainSpeakers.IsDoubtful"/>) ends in <see cref="UncertainSpeakers.Mark"/>
+    /// for the transcript view; <see cref="UncertainWords.Clean"/> removes it before the text is saved or copied.
+    /// A mark character already in an utterance's text is dropped, so that the mark only ever comes from the confidence.
+    /// </summary>
     public static string FormatLines(IReadOnlyList<Utterance> utterances)
     {
         var text = new StringBuilder();
         foreach (var u in utterances)
-            text.Append(CultureInfo.InvariantCulture, $"[{u.Start:hh\\:mm\\:ss}] {u.Speaker}: {u.Text}\r\n");
+            text.Append(CultureInfo.InvariantCulture, $"[{u.Start:hh\\:mm\\:ss}] {u.Speaker}: {u.Text.Replace(UncertainSpeakers.Mark.ToString(), "")}{(UncertainSpeakers.IsDoubtful(u.Confidence) ? UncertainSpeakers.Mark : "")}\r\n");
         return text.ToString();
     }
 
@@ -168,6 +173,65 @@ public static partial class TranscriptBuilder
             names.TryGetValue(m.Groups["speaker"].Value, out var name) && !string.IsNullOrWhiteSpace(name)
                 ? $"{m.Groups["time"].Value}{name.Trim()}:"
                 : m.Value);
+
+    /// <summary>
+    /// Moves one speaker line of a transcript to another speaker: only the "Nimi:" of the line changes, not its time or
+    /// text. The line's doubtful-speaker mark is dropped, because the user has now decided who spoke. Lines are
+    /// counted from 0 over the whole text, heading included, as the transcript view shows them. The text is returned
+    /// unchanged when the index does not point at a speaker line.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// MoveLine("[00:00:05] Puhuja 1: Terve\r\n[00:00:09] Puhuja 2: Moi\r\n", 1, "Puhuja 1") // "[00:00:05] Puhuja 1: Terve\r\n[00:00:09] Puhuja 1: Moi\r\n"
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentException"><paramref name="speaker"/> is blank or contains a colon or a line break, which would break the line format.</exception>
+    public static string MoveLine(string transcript, int lineIndex, string speaker)
+    {
+        if (string.IsNullOrWhiteSpace(speaker) || speaker.IndexOfAny([':', '\r', '\n']) >= 0)
+            throw new ArgumentException("The speaker name must not be blank or contain a colon or a line break.", nameof(speaker));
+        var lines = transcript.Split("\r\n");
+        if (lineIndex < 0 || lineIndex >= lines.Length || SpeakerLine().Match(lines[lineIndex]) is not { Success: true } match)
+            return transcript;
+        lines[lineIndex] = $"{match.Groups["time"].Value}{speaker.Trim()}:{lines[lineIndex][match.Length..].Replace(UncertainSpeakers.Mark.ToString(), "")}";
+        return string.Join("\r\n", lines);
+    }
+
+    /// <summary>
+    /// The name for a new speaker: "Puhuja" with the smallest number that none of <paramref name="speakers"/> uses.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// NextSpeaker(["Minä", "Puhuja 1", "Puhuja 3"]) // "Puhuja 2"
+    /// </code>
+    /// </example>
+    public static string NextSpeaker(IEnumerable<string> speakers)
+    {
+        var taken = speakers.ToHashSet();
+        var number = 1;
+        while (taken.Contains($"{RemoteSpeaker} {number}"))
+            number++;
+        return $"{RemoteSpeaker} {number}";
+    }
+
+    /// <summary>
+    /// The length of the "[hh:mm:ss] Nimi:" start of a speaker line, so that a view can style the speaker apart from
+    /// the text; 0 for a line that is not a speaker line.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// LabelLength("[00:00:05] Puhuja 1: Terve") // 20, the length of "[00:00:05] Puhuja 1:"
+    /// </code>
+    /// </example>
+    public static int LabelLength(string line) => SpeakerLine().Match(line) is { Success: true } match ? match.Length : 0;
+
+    /// <summary>The speaker name of a speaker line; null for a line that is not one.</summary>
+    /// <example>
+    /// <code>
+    /// SpeakerOf("[00:00:05] Puhuja 1: Terve") // "Puhuja 1"
+    /// </code>
+    /// </example>
+    public static string? SpeakerOf(string line) => SpeakerLine().Match(line) is { Success: true } match ? match.Groups["speaker"].Value : null;
 
     /// <summary>
     /// Puheenvuororivin alkuaika äänitteessä rivin alun aikaleimasta; muu rivi (otsikko, tyhjä) antaa null.

@@ -28,6 +28,7 @@ public static class SpeakerCountLabel
     };
 
     private static string EmptyFieldNote(string userRule) =>
+        "Liian pieni luku yhdistää eri puhujia yhdeksi. " +
         $"Tyhjä = enimmäismäärä lasketaan osallistujaluettelosta ({userRule}); ilman luetteloakin puhujat tunnistetaan automaattisesti.";
 
     private const string ExternalFileNote = " Litteroi tiedosto… -toiminnossa luku koskee kaikkia tiedoston puhujia.";

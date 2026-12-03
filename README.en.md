@@ -126,7 +126,7 @@ valmis** (transcription ready) card appears with buttons to show the text,
 copy it to the clipboard and open the folder.
 
 The **Laajenna** (expand) button in the title bar shows the full interface
-(title, participants, number of speakers, pause, naming and re-separating
+(title, participants, maximum number of speakers, pause, naming and re-separating
 speakers, transcribing an existing audio file, and settings), and **Yksinkertainen
 näkymä** returns to the simple view. The chosen view is remembered.
 
@@ -187,7 +187,8 @@ näkymä** returns to the simple view. The chosen view is remembered.
    button assigns the lines to speakers again without transcribing again,
    for example after you changed the number of speakers. The button is
    disabled if the recording or the cache is missing. Names you gave to
-   speakers are reset, but your own name in a remote meeting is kept. The
+   speakers and lines you moved are reset, but your own name in a remote
+   meeting is kept. The
    previous transcript (including any corrections you made by hand) is kept
    in the output folder as `… litterointi (ennen erottelua).txt`; it is as
    sensitive as the transcript, so delete it yourself when you no longer
@@ -195,6 +196,19 @@ näkymä** returns to the simple view. The chosen view is remembered.
 6. Review the text: underlined words highlighted in yellow were recognised
    with low confidence. Double-click a line (or press Enter on it) to play
    that part of the recording; **Esc** stops playback.
+7. Correct the speakers if needed. On a line whose speaker the speaker
+   separation was unsure of, the speaker name is underlined and highlighted
+   in yellow; check it by listening. If the speaker of a line is wrong,
+   right-click the line and choose **Siirrä puhujalle…** (move to speaker):
+   the menu lists the other speakers and a new speaker (**Puhuja N**, which
+   you can name with the **Nimeä puhujat** button). The move is saved to the
+   text file at once, and the moved line loses its doubt mark. The menu also
+   opens with the keyboard (Shift+F10 or the menu key on the line). Renaming
+   two speakers to the same name merges them into one speaker. If you have
+   edited the text file yourself outside the app (for example in Notepad),
+   the app keeps your version as `… litterointi (ennen erottelua).txt` before
+   it saves a move or a rename. The marks are not saved to the text file or
+   copied to the clipboard.
 
 Recommendation: use headphones. With laptop speakers the microphone also
 hears the other party, and the app removes the duplicate speech at text

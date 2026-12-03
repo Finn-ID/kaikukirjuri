@@ -11,7 +11,9 @@ public static partial class TranscriptBuilder
     /// A run of one or two words between two runs of the same other speaker is relabeled to that speaker.
     /// An utterance without word timings (an old cache, or tokens that did not match the text) is named whole by its
     /// most overlapping turn, or the nearest one. Without any turns every utterance gets <paramref name="fallback"/>.
-    /// The returned utterances carry no <see cref="Utterance.Words"/>.
+    /// The returned utterances carry no <see cref="Utterance.Words"/>. Each carries the speech-weighted mean of the
+    /// confidences of the turns its words took (see <see cref="MeanConfidence"/>); a word relabeled by the smoothing
+    /// step counts as unknown, because the confidence of its original turn belonged to another speaker.
     /// </summary>
     /// <param name="label">Tunnisteen alku, esim. "Puhuja" tai "Huone".</param>
     /// <example>
@@ -24,11 +26,28 @@ public static partial class TranscriptBuilder
         if (spans.Count == 0)
             return [.. track.Select(u => u with { Speaker = fallback, Words = null })];
         var slots = SlotsOf(track);
-        var speakers = PickSpeakers(slots, track, spans);
+        var picks = PickSpeakers(slots, track, spans);
+        var speakers = picks.Select(p => p.Speaker).ToArray();
         SmoothMicroTurns(speakers, [.. slots.Select(s => s.Word is null)]);
+        var confidences = picks.Select((p, i) => speakers[i] == p.Speaker ? p.Confidence : null).ToArray();
         return [.. Enumerable.Range(0, slots.Count)
             .GroupBy(i => slots[i].Utterance)
-            .SelectMany(group => SplitBySpeaker(track[group.Key], [.. group.Select(i => (slots[i].Word, speakers[i]))], label))];
+            .SelectMany(group => SplitBySpeaker(track[group.Key], [.. group.Select(i => (slots[i].Word, speakers[i], confidences[i]))], label))];
+    }
+
+    /// <summary>
+    /// The speech-weighted mean of the known confidences, each weighted by its duration; null when none is known.
+    /// An entry without a confidence says nothing and is left out of the weights.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// MeanConfidence([(0.5, TimeSpan.FromSeconds(3)), (0.1, TimeSpan.FromSeconds(1)), (null, TimeSpan.FromSeconds(9))]) // 0.4
+    /// </code>
+    /// </example>
+    internal static double? MeanConfidence(IEnumerable<(double? Confidence, TimeSpan Duration)> parts)
+    {
+        var known = parts.Where(p => p.Confidence.HasValue).Select(p => (Value: p.Confidence!.Value, Weight: Math.Max(p.Duration.TotalSeconds, MinWeightSeconds))).ToList();
+        return known.Count == 0 ? null : known.Sum(p => p.Value * p.Weight) / known.Sum(p => p.Weight);
     }
 
     /// <summary>
@@ -55,51 +74,59 @@ public static partial class TranscriptBuilder
 
     private readonly record struct Slot(int Utterance, TimedWord? Word);
 
+    /// <summary>The diarization speaker a slot took and the confidence of the turn that gave it (null when unknown).</summary>
+    private readonly record struct Pick(int Speaker, double? Confidence);
+
     /// <summary>One slot per word of every utterance, or a single slot without a word for an utterance with no word timings.</summary>
     private static List<Slot> SlotsOf(IReadOnlyList<Utterance> track) =>
         [.. track.SelectMany((u, i) => u.Words is { Count: > 0 } words ? words.Select(w => new Slot(i, w)) : new[] { new Slot(i, null) })];
 
-    /// <summary>The diarization speaker of every slot, in slot order; each word may fall back on the speaker of the word before it.</summary>
-    private static int[] PickSpeakers(IReadOnlyList<Slot> slots, IReadOnlyList<Utterance> track, IReadOnlyList<SpeakerSpan> spans)
+    /// <summary>The diarization speaker and turn confidence of every slot, in slot order; each word may fall back on the pick of the word before it.</summary>
+    private static Pick[] PickSpeakers(IReadOnlyList<Slot> slots, IReadOnlyList<Utterance> track, IReadOnlyList<SpeakerSpan> spans)
     {
-        var speakers = new int[slots.Count];
-        int? previous = null;
+        var picks = new Pick[slots.Count];
+        Pick? previous = null;
         for (var i = 0; i < slots.Count; i++)
         {
-            speakers[i] = slots[i].Word is { } word
-                ? SpeakerOfWord(word, spans, previous)
-                : ClosestSpan(track[slots[i].Utterance], spans).Speaker;
-            previous = speakers[i];
+            picks[i] = slots[i].Word is { } word
+                ? PickOfWord(word, spans, previous)
+                : ToPick(ClosestSpan(track[slots[i].Utterance], spans));
+            previous = picks[i];
         }
-        return speakers;
+        return picks;
     }
 
-    /// <summary>The speaker of one word: the most overlapping turn, else a turn within a second, else <paramref name="previous"/>, else the nearest turn.</summary>
-    private static int SpeakerOfWord(TimedWord word, IReadOnlyList<SpeakerSpan> spans, int? previous)
+    private static Pick ToPick(SpeakerSpan span) => new(span.Speaker, span.Confidence);
+
+    /// <summary>The pick of one word: the most overlapping turn, else a turn within a second, else <paramref name="previous"/>, else the nearest turn.</summary>
+    private static Pick PickOfWord(TimedWord word, IReadOnlyList<SpeakerSpan> spans, Pick? previous)
     {
         TimeSpan PaddedOverlap(SpeakerSpan s) => Overlap(word.Start - WordPadding, word.End + WordPadding, s.Start, s.End);
         TimeSpan Gap(SpeakerSpan s) => Max(TimeSpan.Zero, Max(word.Start, s.Start) - Min(word.End, s.End));
 
         var mostOverlapping = spans.MaxBy(PaddedOverlap);
         if (PaddedOverlap(mostOverlapping) > TimeSpan.Zero)
-            return mostOverlapping.Speaker;
+            return ToPick(mostOverlapping);
         var nearest = spans.MinBy(Gap);
-        return Gap(nearest) <= NearestTurnLimit ? nearest.Speaker : previous ?? nearest.Speaker;
+        return Gap(nearest) <= NearestTurnLimit ? ToPick(nearest) : previous ?? ToPick(nearest);
     }
 
     /// <summary>
     /// Splits an utterance into one utterance per run of consecutive words of the same speaker. A single run keeps the
-    /// utterance as it was, apart from the speaker name.
+    /// utterance as it was, apart from the speaker name and the confidence.
     /// </summary>
-    private static IEnumerable<Utterance> SplitBySpeaker(Utterance source, IReadOnlyList<(TimedWord? Word, int Speaker)> words, string label)
+    private static IEnumerable<Utterance> SplitBySpeaker(Utterance source, IReadOnlyList<(TimedWord? Word, int Speaker, double? Confidence)> words, string label)
     {
+        TimeSpan Duration((TimedWord? Word, int Speaker, double? Confidence) w) => w.Word is { } word ? word.End - word.Start : source.End - source.Start;
+        double? Confidence(IEnumerable<(TimedWord? Word, int Speaker, double? Confidence)> part) => MeanConfidence(part.Select(w => (w.Confidence, Duration(w))));
+
         var runs = RunsOf([.. words.Select(w => w.Speaker)], null);
         if (runs.Count == 1)
-            return [source with { Speaker = SpeakerName(label, words[0].Speaker), Words = null }];
+            return [source with { Speaker = SpeakerName(label, words[0].Speaker), Words = null, Confidence = Confidence(words) }];
         return runs.Select(run =>
         {
             var part = words.Skip(run.Start).Take(run.Length).ToList();
-            return new Utterance(part[0].Word!.Start, part[^1].Word!.End, SpeakerName(label, part[0].Speaker), string.Join(' ', part.Select(w => w.Word!.Text)));
+            return new Utterance(part[0].Word!.Start, part[^1].Word!.End, SpeakerName(label, part[0].Speaker), string.Join(' ', part.Select(w => w.Word!.Text)), Confidence: Confidence(part));
         });
     }
 
@@ -127,6 +154,7 @@ public static partial class TranscriptBuilder
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     private const int MaxMicroTurnWords = 2;
+    private const double MinWeightSeconds = 0.001;
     private static readonly TimeSpan WordPadding = TimeSpan.FromMilliseconds(40);
     private static readonly TimeSpan NearestTurnLimit = TimeSpan.FromSeconds(1);
 }

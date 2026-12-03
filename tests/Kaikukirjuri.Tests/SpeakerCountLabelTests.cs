@@ -30,6 +30,7 @@ public class SpeakerCountLabelTests
         var (_, help) = SpeakerCountLabel.For(mode);
 
         Assert.Contains("Enintään", help);
+        Assert.Contains("Liian pieni luku yhdistää eri puhujia", help);
         Assert.Contains("osallistujaluettelosta", help);
         Assert.Contains("automaattisesti", help);
     }

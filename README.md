@@ -125,7 +125,7 @@ jossa on napit **Näytä** (tuo tekstin näkyviin), **Kopioi leikepöydälle**
 ja **Avaa kansio**.
 
 Otsikkopalkin **Laajenna**-nappi tuo esiin koko käyttöliittymän (otsikko,
-osallistujat, puhujamäärä, tauko, puhujien nimeäminen ja uudelleenerottelu,
+osallistujat, puhujien enimmäismäärä, tauko, puhujien nimeäminen ja uudelleenerottelu,
 valmiin äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
 palauttaa suppean näkymän. Valittu näkymä muistetaan seuraavalla
 käynnistyksellä. Alla olevat ohjeet koskevat laajaa näkymää; yksinkertaisen
@@ -198,8 +198,8 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    **Erottele puhujat uudelleen…** jakaa puheenvuorot puhujille uudelleen
    ilman uutta puheentunnistusta, esimerkiksi kun olet muuttanut puhujien
    määrää. Nappi on pois käytöstä, jos äänite tai välimuisti puuttuu.
-   Puhujille antamasi nimet nollautuvat, mutta oma nimesi etäpalaverissa
-   säilyy. Edellinen litterointi (myös käsin tekemäsi korjaukset) säilyy
+   Puhujille antamasi nimet ja siirtämäsi rivit nollautuvat, mutta oma
+   nimesi etäpalaverissa säilyy. Edellinen litterointi (myös käsin tekemäsi korjaukset) säilyy
    tallennuskansiossa tiedostona `… litterointi (ennen erottelua).txt`; se
    on yhtä arkaluonteinen kuin litterointi, joten poista se tarvittaessa
    itse.
@@ -212,6 +212,18 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    **Pysäytä toisto** lopettaa. Toisto ei ole käytössä nauhoituksen aikana. Korostukset
    eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle, ei
    myöskään valitun tekstin Ctrl+C:llä.
+7. Korjaa puhujat tarvittaessa. Rivillä, jonka puhujasta puhujantunnistus
+   ei ollut varma, puhujan nimi on alleviivattu ja korostettu keltaisella;
+   tarkista se kuuntelemalla. Jos rivin puhuja on väärä, napsauta riviä
+   hiiren oikealla painikkeella ja valitse **Siirrä puhujalle…**: valikossa
+   ovat muut puhujat sekä uusi puhuja (**Puhuja N**, jonka voit nimetä
+   **Nimeä puhujat** -napilla). Siirto tallentuu tekstitiedostoon heti, ja
+   siirretty rivi menettää epävarmuusmerkinnän. Valikon saa auki myös
+   näppäimistöllä (Shift+F10 tai valikkonäppäin rivillä). Nimeämällä kaksi
+   puhujaa samaksi voit yhdistää ne yhdeksi puhujaksi. Jos olet muokannut
+   tekstitiedostoa itse sovelluksen ulkopuolella (esim. Muistiossa), sovellus
+   säilyttää muokkaamasi version tiedostona `… litterointi (ennen
+   erottelua).txt`, ennen kuin se tallentaa siirron tai nimeämisen.
 
 Suositus: käytä kuulokkeita. Läppärin kaiuttimilla mikrofoni kuulee myös
 toisen osapuolen, ja sovellus pudottaa päällekkäiset toistot tekstitasolla,

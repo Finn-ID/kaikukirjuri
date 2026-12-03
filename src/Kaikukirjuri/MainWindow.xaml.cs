@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         ViewModeText.Text = expanded ? "Yksinkertainen näkymä" : "Laajenna";
         ViewModeButton.ToolTip = expanded
             ? "Piilottaa lisäasetukset; jäljelle jäävät laitteet, nauhoitus, ajastus ja valmis teksti."
-            : "Näyttää kaikki ominaisuudet: otsikko ja osallistujat, puhujien määrä, tauko, puhujien nimeäminen, kuuntelu, valmiin äänitiedoston litterointi ja asetukset.";
+            : "Näyttää kaikki ominaisuudet: otsikko ja osallistujat, puhujien enimmäismäärä, tauko, puhujien nimeäminen, kuuntelu, valmiin äänitiedoston litterointi ja asetukset.";
         System.Windows.Automation.AutomationProperties.SetName(ViewModeButton, ViewModeText.Text);
     }
 
@@ -483,8 +483,14 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task TranscribeAsync(string wavPath, DateTime startedAt)
     {
-        var note = faultReason is null ? "" : $" – {faultReason}";
-        var progress = new Progress<string>(message => ShowTranscriptionStatus(message + note));
+        var warnings = new List<string>();
+        string Note() => (faultReason is null ? "" : $" – {faultReason}") + string.Concat(warnings.Select(w => $" – {w}"));
+        var progress = new Progress<string>(message => ShowTranscriptionStatus(message + Note()));
+        var warning = new Progress<string>(message =>
+        {
+            if (!warnings.Contains(message)) warnings.Add(message);
+            ShowTranscriptionStatus($"{transcriptionStatus} – {message}");
+        });
         var fraction = new Progress<double>(ShowTaskbarProgress);
         using var cancellation = new CancellationTokenSource();
         transcriptionCancellation = cancellation;
@@ -494,7 +500,7 @@ public partial class MainWindow : Window
         try
         {
             var options = CurrentOptions();
-            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, cancellation.Token, fraction));
+            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, cancellation.Token, fraction, warning));
             StopPlayback();
             transcriptAudioPath = wavPath;
             microphoneName = null;
@@ -503,7 +509,7 @@ public partial class MainWindow : Window
             ShowTranscript(text, path);
             ShowTranscriptionStatus((Transcriber.LoadedRuntime == "Vulkan"
                 ? "Litterointi valmis"
-                : "Litterointi valmis (näytönohjainta ei käytössä, litterointi on hitaampaa)") + note);
+                : "Litterointi valmis (näytönohjainta ei käytössä, litterointi on hitaampaa)") + Note());
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
             FlashIfInactive();
         }
@@ -548,6 +554,7 @@ public partial class MainWindow : Window
         transcriptionCancellation = cancellation;
         CancelButton.Content = CancelReseparationText;
         CancelButton.Visibility = Visibility.Visible;
+        TranscribeFileButton.IsEnabled = false;
         TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Indeterminate;
         UpdateReseparateButton();
         try
@@ -580,6 +587,7 @@ public partial class MainWindow : Window
                 CancelButton.Visibility = Visibility.Collapsed;
             }
             CancelButton.Content = CancelTranscriptionText;
+            TranscribeFileButton.IsEnabled = ModelStore.AllPresent();
             UpdateReseparateButton();
         }
     }
@@ -613,6 +621,7 @@ public partial class MainWindow : Window
     /// <summary>
     /// Näyttää merkityn tekstin kappale riviä kohden. Puheenvuororivin kappaleeseen talletetaan rivin alkuaika
     /// toistoa varten, ja epävarmat sanat alleviivataan ja korostetaan taustavärillä, jotta ne erottuvat myös ilman värejä.
+    /// Rivin, jonka puhujasta puhujantunnistus ei ollut varma, puhujan nimi merkitään samoin.
     /// </summary>
     private void ShowTranscriptText(string text)
     {
@@ -627,7 +636,11 @@ public partial class MainWindow : Window
                 paragraph.Style = PlayableLineStyle;
                 paragraph.ToolTip = $"Kaksoisnapsauta, niin äänite soi tästä kohdasta ({at:hh\\:mm\\:ss}). Esc pysäyttää.";
             }
-            foreach (var (part, uncertain) in UncertainWords.Parts(line))
+            var body = line.Replace(UncertainSpeakers.Mark.ToString(), "");
+            var labelLength = UncertainSpeakers.IsMarked(line) ? TranscriptBuilder.LabelLength(body) : 0;
+            if (labelLength > 0)
+                paragraph.Inlines.Add(new Run(body[..labelLength]) { TextDecorations = TextDecorations.Underline, Background = UncertainBackground, ToolTip = UncertainSpeakerHelp });
+            foreach (var (part, uncertain) in UncertainWords.Parts(body[labelLength..]))
                 paragraph.Inlines.Add(uncertain
                     ? new Run(part) { TextDecorations = TextDecorations.Underline, Background = UncertainBackground, ToolTip = UncertainHelp }
                     : new Run(part));
@@ -636,7 +649,10 @@ public partial class MainWindow : Window
         TranscriptBox.Document = document;
     }
 
-    /// <summary>Korvaa puhujanimet näkyvässä tekstissä ja kirjoittaa saman tekstin ilman epävarmuusmerkintöjä litterointitiedostoon.</summary>
+    /// <summary>
+    /// Korvaa puhujanimet näkyvässä tekstissä ja kirjoittaa saman tekstin ilman epävarmuusmerkintöjä litterointitiedostoon.
+    /// Kahden puhujan nimeäminen samaksi yhdistää heidät yhdeksi puhujaksi.
+    /// </summary>
     private void OnRenameSpeakersClick(object sender, RoutedEventArgs e)
     {
         if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers || transcriptPath is null) return;
@@ -645,17 +661,75 @@ public partial class MainWindow : Window
         if (names.TryGetValue(microphoneName ?? TranscriptBuilder.Me, out var renamedMicrophone))
             microphoneName = renamedMicrophone.Trim();
         var text = TranscriptBuilder.RenameSpeakers(transcript, names);
+        SaveEditedTranscript(text, transcriptPath, $"Puhujat nimetty ja tallennettu: {Path.GetFileName(transcriptPath)}", "Nimet vaihdettu näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+    }
+
+    /// <summary>
+    /// Writes the text the user edited over the transcript file and shows it, keeping the scroll position. If the file
+    /// cannot be written, the change stays on screen and the reason is reported. If the user had edited the file
+    /// elsewhere meanwhile, that version is kept as a backup and its name is reported.
+    /// </summary>
+    private void SaveEditedTranscript(string text, string path, string savedMessage, string failedMessage)
+    {
+        var offset = TranscriptBox.VerticalOffset;
         try
         {
-            File.WriteAllText(transcriptPath, UncertainWords.Clean(text), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            ShowTranscript(text, transcriptPath);
-            ShowStatus($"Puhujat nimetty ja tallennettu: {Path.GetFileName(transcriptPath)}");
+            var backup = TranscriptFile.Write(path, text, transcript);
+            ShowTranscript(text, path);
+            ShowStatus(backup is null ? savedMessage : $"{savedMessage}. Tiedostoa oli muokattu sovelluksen ulkopuolella, ja muokkaamasi versio on tallessa: {Path.GetFileName(backup)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ShowTranscriptText(text);
-            ShowStatus($"Nimet vaihdettu näytöllä, mutta tiedostoa ei voitu kirjoittaa: {ex.Message}");
+            ShowTranscript(text, path);
+            ShowStatus($"{failedMessage}: {ex.Message}");
         }
+        TranscriptBox.UpdateLayout();
+        TranscriptBox.ScrollToVerticalOffset(offset);
+    }
+
+    /// <summary>
+    /// Fills the "Siirrä puhujalle…" item of the context menu for the line that was right-clicked (the line with the
+    /// caret when the menu is opened with the keyboard): the other speakers and a new speaker. The item is disabled when
+    /// the spot is not a speaker line or a transcription or re-separation is running.
+    /// </summary>
+    private void OnTranscriptContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var paragraph = e.CursorLeft >= 0
+            ? TranscriptBox.GetPositionFromPoint(Mouse.GetPosition(TranscriptBox), snapToText: true)?.Paragraph
+            : TranscriptBox.CaretPosition.Paragraph;
+        var lineIndex = paragraph is null ? -1 : TranscriptBox.Document.Blocks.ToList().IndexOf(paragraph);
+        var lines = transcript.Split("\r\n");
+        var current = lineIndex >= 0 && lineIndex < lines.Length ? TranscriptBuilder.SpeakerOf(lines[lineIndex]) : null;
+
+        MoveLineMenu.Items.Clear();
+        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && transcriptionCancellation is null;
+        if (!MoveLineMenu.IsEnabled) return;
+        var speakers = TranscriptBuilder.Speakers(transcript);
+        foreach (var speaker in speakers.Where(s => s != current))
+            MoveLineMenu.Items.Add(MoveLineItem(speaker, speaker, lineIndex));
+        var newSpeaker = TranscriptBuilder.NextSpeaker(speakers);
+        MoveLineMenu.Items.Add(new Separator());
+        MoveLineMenu.Items.Add(MoveLineItem($"Uusi puhuja ({newSpeaker})", newSpeaker, lineIndex));
+    }
+
+    /// <summary>A menu item that moves the line at <paramref name="lineIndex"/> to <paramref name="speaker"/>; underscores in the header are doubled so that they are not taken for access keys.</summary>
+    private MenuItem MoveLineItem(string header, string speaker, int lineIndex)
+    {
+        var shown = transcript;
+        var item = new MenuItem { Header = header.Replace("_", "__") };
+        item.Click += (_, _) => MoveLineTo(shown, lineIndex, speaker);
+        return item;
+    }
+
+    /// <summary>
+    /// Moves the line to another speaker and saves the text. The move is skipped if the text has changed since the
+    /// menu was opened, because the line number then no longer points at the same line.
+    /// </summary>
+    private void MoveLineTo(string shownTranscript, int lineIndex, string speaker)
+    {
+        if (transcriptPath is not { } path || transcript != shownTranscript || transcriptionCancellation is not null) return;
+        var text = TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
+        SaveEditedTranscript(text, path, $"Rivi siirretty puhujalle {speaker} ja tallennettu: {Path.GetFileName(path)}", $"Rivi siirretty puhujalle {speaker} näytöllä, mutta tiedostoa ei voitu kirjoittaa");
     }
 
     private void OnTranscriptDoubleClick(object sender, MouseButtonEventArgs e) =>
@@ -767,7 +841,7 @@ public partial class MainWindow : Window
         if (text.Length > 0 && count is null)
         {
             SpeakerCountBox.Text = "";
-            ShowStatus("Puhujien määrä: anna luku 1–50 tai jätä tyhjäksi.");
+            ShowStatus("Puhujien enimmäismäärä: anna luku 1–50 tai jätä tyhjäksi.");
         }
         if (count == settings.SpeakerCount) return;
         settings.SpeakerCount = count;
@@ -1073,8 +1147,8 @@ public partial class MainWindow : Window
     private const string CancelTranscriptionText = "Peruuta litterointi";
     private const string CancelReseparationText = "Peruuta erottelu";
     private const string ReseparateHelp =
-        "Erottelee puhujat äänitteestä uudelleen ilman uutta puheentunnistusta. Puhujien enimmäismääräksi tulee Puhujien määrä -kentän luku. " +
-        "Puhujille antamasi nimet nollautuvat, koska uusi jako voi tarkoittaa muita henkilöitä; oma nimesi etäpalaverissa säilyy.";
+        "Erottelee puhujat äänitteestä uudelleen ilman uutta puheentunnistusta. Puhujien enimmäismääräksi tulee puhujamääräkentän luku. " +
+        "Puhujille antamasi nimet ja siirtämäsi rivit nollautuvat, koska uusi jako voi tarkoittaa muita henkilöitä; oma nimesi etäpalaverissa säilyy.";
     private WasapiPlayer? player;
     private AudioFileReader? playbackReader;
     private MMDevice? playbackDevice;
@@ -1083,6 +1157,10 @@ public partial class MainWindow : Window
     private const string UncertainHelp =
         "Epävarma sana: puheentunnistus ei ollut varma, mitä tässä sanottiin, joten sana voi olla väärin. " +
         "Tarkista kuuntelemalla: kaksoisnapsauta riviä. Korostus näkyy vain tässä, ei tallennetussa tekstissä eikä kopioidessa.";
+    private const string UncertainSpeakerHelp =
+        "Epävarma puhuja: puhujantunnistus ei ollut varma, kuka tämän rivin sanoi, joten puhuja voi olla väärä. " +
+        "Tarkista kuuntelemalla: kaksoisnapsauta riviä. Jos puhuja on väärä, napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…. " +
+        "Korostus näkyy vain tässä, ei tallennetussa tekstissä eikä kopioidessa.";
     private string? faultReason;
     private string? transcriptionStatus;
     private string generalStatus = IdleStatus;
