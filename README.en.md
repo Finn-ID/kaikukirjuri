@@ -206,7 +206,15 @@ näkymä** returns to the simple view. The chosen view is remembered.
    the menu lists the other speakers and a new speaker (**Puhuja N**, which
    you can name with the **Nimeä puhujat** button). The move is saved to the
    text file at once, and the moved line loses its doubt mark. The menu also
-   opens with the keyboard (Shift+F10 or the menu key on the line). Renaming
+   opens with the keyboard (Shift+F10 or the menu key on the line). If you
+   first select only part of one line's text with the mouse, the item reads
+   **Siirrä valittu teksti puhujalle…** and only the selected part moves: the
+   line is split into up to three, and the text before and after the selection
+   stays with the original speaker. A selection that starts or ends inside a
+   word grows to the whole word. Each new line gets the start time of its first
+   word when the Whisper cache is available, otherwise the time of the original
+   line. A selection spanning several lines is not accepted: the menu item is
+   disabled until the selection is cleared or limited to one line. Renaming
    two speakers to the same name merges them into one speaker. If you have
    edited the text file yourself outside the app (for example in Notepad),
    the app keeps your version as `… litterointi (ennen erottelua).txt` before

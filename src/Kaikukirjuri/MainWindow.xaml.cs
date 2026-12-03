@@ -688,48 +688,92 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Fills the "Siirrä puhujalle…" item of the context menu for the line that was right-clicked (the line with the
-    /// caret when the menu is opened with the keyboard): the other speakers and a new speaker. The item is disabled when
-    /// the spot is not a speaker line or a transcription or re-separation is running.
+    /// Fills the "Siirrä puhujalle…" item of the context menu for the line that was right-clicked (with the keyboard, the line
+    /// of the selection, or of the caret when nothing is selected): the other speakers and a new speaker. When part of the line's
+    /// text is selected the item moves only that part. The item is disabled when the spot is not a speaker line, a
+    /// transcription or re-separation is running, or the selection spans several lines.
     /// </summary>
     private void OnTranscriptContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var paragraph = e.CursorLeft >= 0
             ? TranscriptBox.GetPositionFromPoint(Mouse.GetPosition(TranscriptBox), snapToText: true)?.Paragraph
-            : TranscriptBox.CaretPosition.Paragraph;
+            : (TranscriptBox.Selection.IsEmpty ? TranscriptBox.CaretPosition : TranscriptBox.Selection.Start).Paragraph;
         var lineIndex = paragraph is null ? -1 : TranscriptBox.Document.Blocks.ToList().IndexOf(paragraph);
         var lines = transcript.Split("\r\n");
         var current = lineIndex >= 0 && lineIndex < lines.Length ? TranscriptBuilder.SpeakerOf(lines[lineIndex]) : null;
+        var (selectionStart, selectionLength, spansLines) = paragraph is null ? (0, 0, false) : SelectionInLine(paragraph);
 
         MoveLineMenu.Items.Clear();
-        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && transcriptionCancellation is null;
+        MoveLineMenu.Header = selectionLength > 0 ? "Siirrä valittu teksti puhujalle…" : "Siirrä puhujalle…";
+        MoveLineMenu.ToolTip = spansLines ? SelectionSpansLinesHelp : null;
+        System.Windows.Automation.AutomationProperties.SetHelpText(MoveLineMenu, spansLines ? SelectionSpansLinesHelp : string.Empty);
+        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && transcriptionCancellation is null && !spansLines;
         if (!MoveLineMenu.IsEnabled) return;
         var speakers = TranscriptBuilder.Speakers(transcript);
         foreach (var speaker in speakers.Where(s => s != current))
-            MoveLineMenu.Items.Add(MoveLineItem(speaker, speaker, lineIndex));
+            MoveLineMenu.Items.Add(MoveLineItem(speaker, speaker, lineIndex, selectionStart, selectionLength));
         var newSpeaker = TranscriptBuilder.NextSpeaker(speakers);
         MoveLineMenu.Items.Add(new Separator());
-        MoveLineMenu.Items.Add(MoveLineItem($"Uusi puhuja ({newSpeaker})", newSpeaker, lineIndex));
+        MoveLineMenu.Items.Add(MoveLineItem($"Uusi puhuja ({newSpeaker})", newSpeaker, lineIndex, selectionStart, selectionLength));
     }
 
-    /// <summary>A menu item that moves the line at <paramref name="lineIndex"/> to <paramref name="speaker"/>; underscores in the header are doubled so that they are not taken for access keys.</summary>
-    private MenuItem MoveLineItem(string header, string speaker, int lineIndex)
+    /// <summary>
+    /// The part of the line's text that is selected: its offset in the line's displayed text and its length (0 when
+    /// nothing in this line is selected), and whether the selection also reaches into another line.
+    /// </summary>
+    private (int Start, int Length, bool SpansLines) SelectionInLine(Paragraph paragraph)
+    {
+        var selection = TranscriptBox.Selection;
+        if (selection.IsEmpty || selection.Start.CompareTo(paragraph.ContentEnd) >= 0 || selection.End.CompareTo(paragraph.ContentStart) <= 0)
+            return (0, 0, false);
+        var text = selection.Text.Trim('\r', '\n');
+        if (text.Contains('\n'))
+            return (0, 0, true);
+        var from = selection.Start.CompareTo(paragraph.ContentStart) < 0 ? paragraph.ContentStart : selection.Start;
+        return (new TextRange(paragraph.ContentStart, from).Text.Length, text.Length, false);
+    }
+
+    /// <summary>A menu item that moves the line at <paramref name="lineIndex"/>, or only the selected part of it when <paramref name="selectionLength"/> is above 0, to <paramref name="speaker"/>; underscores in the header are doubled so that they are not taken for access keys.</summary>
+    private MenuItem MoveLineItem(string header, string speaker, int lineIndex, int selectionStart, int selectionLength)
     {
         var shown = transcript;
         var item = new MenuItem { Header = header.Replace("_", "__") };
-        item.Click += (_, _) => MoveLineTo(shown, lineIndex, speaker);
+        item.Click += async (_, _) => await MoveLineTo(shown, lineIndex, selectionStart, selectionLength, speaker);
         return item;
     }
 
     /// <summary>
-    /// Moves the line to another speaker and saves the text. The move is skipped if the text has changed since the
-    /// menu was opened, because the line number then no longer points at the same line.
+    /// Moves the line, or only the selected part of it, to another speaker and saves the text. The move is skipped if
+    /// the text has changed since the menu was opened, because the line number then no longer points at the same line.
     /// </summary>
-    private void MoveLineTo(string shownTranscript, int lineIndex, string speaker)
+    private async Task MoveLineTo(string shownTranscript, int lineIndex, int selectionStart, int selectionLength, string speaker)
     {
+        var moveSelection = selectionLength > 0;
+        var wordTracks = moveSelection ? await LoadWordTracksAsync() : null;
         if (transcriptPath is not { } path || transcript != shownTranscript || transcriptionCancellation is not null) return;
-        var text = TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
-        SaveEditedTranscript(text, path, $"Rivi siirretty puhujalle {speaker} ja tallennettu: {Path.GetFileName(path)}", $"Rivi siirretty puhujalle {speaker} näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+        var text = moveSelection
+            ? TranscriptBuilder.MoveSelection(transcript, lineIndex, selectionStart, selectionLength, speaker, wordTracks)
+            : TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
+        var moved = moveSelection ? "Valittu teksti siirretty" : "Rivi siirretty";
+        SaveEditedTranscript(text, path, $"{moved} puhujalle {speaker} ja tallennettu: {Path.GetFileName(path)}", $"{moved} puhujalle {speaker} näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+    }
+
+    /// <summary>
+    /// The timed words of the Whisper cache of the shown transcript's recording, or null when there is no cache or it
+    /// cannot be read; the moved text then gets the time of its original line.
+    /// </summary>
+    private async Task<List<IReadOnlyList<TimedWord>>?> LoadWordTracksAsync()
+    {
+        if (transcriptAudioPath is not { } audio) return null;
+        try
+        {
+            return await Task.Run(async () => await WhisperCache.LoadAsync(audio, CancellationToken.None) is { } cached ? TranscriptBuilder.WordTracks(cached) : null);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"The Whisper cache could not be read for word timings: {ex.GetType().Name}");
+            return null;
+        }
     }
 
     private void OnTranscriptDoubleClick(object sender, MouseButtonEventArgs e) =>
@@ -1161,6 +1205,8 @@ public partial class MainWindow : Window
         "Epävarma puhuja: puhujantunnistus ei ollut varma, kuka tämän rivin sanoi, joten puhuja voi olla väärä. " +
         "Tarkista kuuntelemalla: kaksoisnapsauta riviä. Jos puhuja on väärä, napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…. " +
         "Korostus näkyy vain tässä, ei tallennetussa tekstissä eikä kopioidessa.";
+    private const string SelectionSpansLinesHelp =
+        "Valinta ulottuu usealle riville. Valitse teksti yhdeltä riviltä, tai poista valinta, jolloin koko rivi siirtyy.";
     private string? faultReason;
     private string? transcriptionStatus;
     private string generalStatus = IdleStatus;

@@ -222,7 +222,15 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    ovat muut puhujat sekä uusi puhuja (**Puhuja N**, jonka voit nimetä
    **Nimeä puhujat** -napilla). Siirto tallentuu tekstitiedostoon heti, ja
    siirretty rivi menettää epävarmuusmerkinnän. Valikon saa auki myös
-   näppäimistöllä (Shift+F10 tai valikkonäppäin rivillä). Nimeämällä kaksi
+   näppäimistöllä (Shift+F10 tai valikkonäppäin rivillä). Jos valitset ensin
+   hiirellä vain osan yhden rivin tekstistä, valikon kohta on **Siirrä valittu
+   teksti puhujalle…** ja vain valittu osa siirtyy: rivi jakautuu enintään
+   kolmeksi, ja valintaa edeltävä ja sitä seuraava teksti jäävät alkuperäiselle
+   puhujalle. Sanan keskeltä alkava tai päättyvä valinta laajenee kokonaiseen
+   sanaan. Jokaisen uuden rivin aikaleima on sen ensimmäisen sanan alkuaika,
+   jos Whisper-välimuisti on saatavilla, muuten alkuperäisen rivin aikaleima.
+   Usealle riville ulottuva valinta ei käy: valikon kohta on pois käytöstä,
+   kunnes valinta poistetaan tai rajataan yhdelle riville. Nimeämällä kaksi
    puhujaa samaksi voit yhdistää ne yhdeksi puhujaksi. Jos olet muokannut
    tekstitiedostoa itse sovelluksen ulkopuolella (esim. Muistiossa), sovellus
    säilyttää muokkaamasi version tiedostona `… litterointi (ennen
