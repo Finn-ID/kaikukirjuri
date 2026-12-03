@@ -228,7 +228,8 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="4,0,0,12">
+                <StackPanel Grid.Row="1" Margin="4,0,0,12">
+                <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="RecordingDot" Width="10" Height="10" Fill="#E81123" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center" />
                     <TextBlock x:Name="StatusText" Text="Valmis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                     <Button x:Name="RetryDownloadButton" Content="Lataa mallit uudelleen" Click="OnRetryDownloadClick" Margin="16,0,0,0" Visibility="Collapsed" />
@@ -237,6 +238,12 @@
                         <Button x:Name="ModelUpdateButton" Content="Päivitä malli" Click="OnUpdateModelsClick" Margin="8,0,0,0" />
                     </StackPanel>
                     <Button x:Name="CancelButton" Content="Peruuta litterointi" Click="OnCancelClick" Margin="16,0,0,0" Visibility="Collapsed" />
+                </StackPanel>
+                <!-- Mikrofoniohje: näkyy, kun nauhoitus ei käynnisty, mikrofoniraita katkeaa tai mikrofoni on mykkä. -->
+                <DockPanel x:Name="MicrophoneHelpPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                    <Button x:Name="MicrophoneHelpButton" DockPanel.Dock="Right" Click="OnOpenMicrophoneSettingsClick" Margin="16,0,0,0" VerticalAlignment="Top" />
+                    <TextBlock x:Name="MicrophoneHelpText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 </StackPanel>
 
                 <!-- Yksinkertaisen näkymän alaosa: ensin ohje, litteroinnin valmistuttua tulos-kortti. Teksti tulee näkyviin Näytä-napista. -->

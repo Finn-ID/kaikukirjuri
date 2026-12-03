@@ -24,6 +24,10 @@ public static class SilenceWarning
         return warnings.Count == 0 ? null : string.Join(" · ", warnings);
     }
 
+    /// <summary>Whether a warning returned by <see cref="For"/> says that the microphone is silent.</summary>
+    public static bool MentionsMicrophone(string? warning) =>
+        warning?.Contains(MicrophoneSilent, StringComparison.Ordinal) == true;
+
     private static readonly TimeSpan MicrophoneLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SpeakerLimit = TimeSpan.FromSeconds(60);
     private const string MicrophoneSilent = "Mikrofonista ei kuulu ääntä – tarkista laite";

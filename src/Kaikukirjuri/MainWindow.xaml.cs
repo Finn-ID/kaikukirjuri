@@ -376,8 +376,10 @@ public partial class MainWindow : Window
             recorder?.Dispose();
             recorder = null;
             ShowStatus($"Nauhoitusta ei voitu aloittaa: {ex.Message}");
+            ShowMicrophoneHelp(true);
             return;
         }
+        ShowMicrophoneHelp(false);
         recorderStartedAt = recorder.StartedAt;
         faultReason = null;
         silenceWarning = null;
@@ -469,6 +471,8 @@ public partial class MainWindow : Window
     private async void OnRecorderFaulted(string reason)
     {
         if (recorder is null || saving) return;
+        if (Recorder.IsMicrophoneFault(reason))
+            ShowMicrophoneHelp(true);
         faultReason = $"nauhoitus keskeytyi: {reason}";
         await StopAndTranscribeAsync();
     }
@@ -958,6 +962,7 @@ public partial class MainWindow : Window
         var warning = SilenceWarning.For(recorder.Recorded, recorder.MicrophoneHeard, recorder.SpeakerHeard, settings.MeetingMode);
         if (warning == silenceWarning) return;
         silenceWarning = warning;
+        ShowMicrophoneHelp(SilenceWarning.MentionsMicrophone(warning));
         RenderStatus();
     }
 

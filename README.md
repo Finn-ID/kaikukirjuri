@@ -49,6 +49,23 @@ julkaisun `SHA256SUMS.txt`-tiedostosta tai komennolla
 Päivitys: lataa uusi zip ja korvaa kansion sisältö. Asetukset ja mallit
 säilyvät, koska ne tallentuvat käyttäjäprofiiliin.
 
+### Mikrofonin lupa Store-versiossa (IT-ylläpitäjälle)
+
+Store-versio on paketoitu sovellus, ja Windows vaatii paketoidulta
+sovellukselta oman mikrofonilupansa: **Asetukset → Tietosuoja ja suojaus →
+Mikrofoni → Kaikukirjuri** on aluksi pois päältä, kunnes käyttäjä sallii
+sen. Zip-versioon pätee yhteinen asetus **Anna työpöytäsovellusten käyttää
+mikrofonia**. Jos nauhoitus ei käynnisty tai mikrofonista ei kuulu ääntä,
+sovellus kysyy, onko käyttö sallittu, ja tarjoaa napin, joka avaa
+mikrofoniasetukset.
+
+Organisaatio voi sallia mikrofonin sovellukselle keskitetysti (Intune tai
+ryhmäkäytäntö) käytännöllä `LetAppsAccessMicrophone_ForceAllowTheseApps`
+(Policy CSP: Privacy), jonka arvoksi annetaan sovelluksen Package Family
+Name. Kaikukirjurin PFN on `Finn-IDOy.Kaikukirjuri_xspq0a6c9dg7m`; sen voi
+tarkistaa asennetusta sovelluksesta komennolla
+`Get-AppxPackage Finn-IDOy.Kaikukirjuri | Select-Object PackageFamilyName`.
+
 ## Vaatimukset
 
 - Windows 11, x64

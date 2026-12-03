@@ -52,6 +52,23 @@ verify the package with the release's `SHA256SUMS.txt` file or with
 To update, download the new zip and replace the folder contents. Settings
 and models are kept because they are stored in the user profile.
 
+### Microphone permission in the Store version (for IT administrators)
+
+The Store version is a packaged app, and Windows requires a packaged app to
+have its own microphone consent: **Settings → Privacy & security →
+Microphone → Kaikukirjuri** is off at first, until the user allows it. The
+zip version falls under the shared setting **Let desktop apps access your
+microphone**. If recording does not start or the microphone is silent, the
+app asks whether access is allowed and offers a button that opens the
+microphone settings.
+
+An organisation can allow the microphone for the app centrally (Intune or
+group policy) with the policy `LetAppsAccessMicrophone_ForceAllowTheseApps`
+(Policy CSP: Privacy), whose value is the app's Package Family Name.
+Kaikukirjuri's PFN is `Finn-IDOy.Kaikukirjuri_xspq0a6c9dg7m`; it can be
+checked on an installed copy with
+`Get-AppxPackage Finn-IDOy.Kaikukirjuri | Select-Object PackageFamilyName`.
+
 ## Requirements
 
 - Windows 11, x64
