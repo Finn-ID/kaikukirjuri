@@ -31,7 +31,7 @@ internal sealed class LineReference
 
     /// <summary>
     /// Pairs the reference speaker with the hypothesis speaker for every word of the utterances. The words of an
-    /// utterance are spread evenly over its duration, because Whisper gives no word timings yet. Words before the
+    /// utterance are spread evenly over its duration, because the utterances given here no longer carry word timings. Words before the
     /// first reference line are left out.
     /// </summary>
     public List<(string Reference, string Hypothesis)> PairWords(IEnumerable<Utterance> utterances)

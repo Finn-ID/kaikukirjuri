@@ -180,9 +180,11 @@ public sealed class Transcriber : IDisposable
     private List<TimedWord>? WordsOf(SegmentData segment, string text, TimeSpan chunkStart) =>
         wordTimings ? WordTimings.Build(text, segment.Tokens.Select(ToTiming), chunkStart) : null;
 
+    /// <summary>Converts a Whisper token to a <see cref="TokenTiming"/>; a negative DTW time means DTW was not computed.</summary>
     private static TokenTiming ToTiming(WhisperToken token) =>
         new(token.Text ?? "", Centiseconds(token.Start), Centiseconds(token.End), token.DtwTimestamp >= 0 ? Centiseconds(token.DtwTimestamp) : null);
 
+    /// <summary>Whisper times are in units of 10 ms.</summary>
     private static TimeSpan Centiseconds(long value) => TimeSpan.FromMilliseconds(value * 10);
 
     private static float[] Slice(float[] samples, TimeSpan start, TimeSpan end) =>

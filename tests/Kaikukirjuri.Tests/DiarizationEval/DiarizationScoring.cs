@@ -94,6 +94,7 @@ internal static class DiarizationScoring
         return 1.0 - (double)correct / words.Count;
     }
 
+    /// <summary>The distinct speaker labels of the segments.</summary>
     private static List<string> Speakers(IEnumerable<RttmSegment> segments) =>
         [.. segments.Select(s => s.Speaker).Distinct()];
 
@@ -134,6 +135,7 @@ internal static class DiarizationScoring
         return frames;
     }
 
+    /// <summary>The speakers whose segments cover the given moment.</summary>
     private static HashSet<string> ActiveAt(IReadOnlyList<RttmSegment> segments, double time) =>
         [.. segments.Where(s => s.Start <= time && time < s.End).Select(s => s.Speaker)];
 

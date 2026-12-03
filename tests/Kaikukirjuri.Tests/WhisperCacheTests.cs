@@ -52,6 +52,49 @@ public class WhisperCacheTests
         await Assert.ThrowsAsync<InvalidDataException>(() => WhisperCache.LoadAsync(wav, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("""{"Version":1,"Microphone":[],"Speakers":[{"Start":"00:00:01","End":""")]
+    [InlineData("null")]
+    [InlineData("""{"Version":1,"Microphone":null,"Speakers":[]}""")]
+    public async Task A_truncated_or_incomplete_cache_is_an_invalid_data_error(string content)
+    {
+        var wav = Path.Combine(Directory.CreateTempSubdirectory().FullName, "x.wav");
+        await File.WriteAllTextAsync(WhisperCache.PathFor(wav), content);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => WhisperCache.LoadAsync(wav, CancellationToken.None));
+
+        Assert.DoesNotContain("whisper.json", error.ToString());
+        Assert.DoesNotContain(Path.GetDirectoryName(wav)!, error.ToString());
+    }
+
+    [Fact]
+    public async Task A_failed_save_leaves_no_temporary_copy_of_the_transcript_behind()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(folder, "x.wav");
+        Directory.CreateDirectory(WhisperCache.PathFor(wav));
+        var speakers = new[] { new Utterance(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "Muut", "Terve.") };
+
+        var error = await Record.ExceptionAsync(() => WhisperCache.SaveAsync(wav, [], speakers, CancellationToken.None));
+
+        Assert.True(error is IOException or UnauthorizedAccessException, $"unexpected: {error}");
+
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public async Task Saving_again_replaces_the_earlier_cache()
+    {
+        var wav = Path.Combine(Directory.CreateTempSubdirectory().FullName, "x.wav");
+        await WhisperCache.SaveAsync(wav, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Ensimmäinen.")], CancellationToken.None);
+        await WhisperCache.SaveAsync(wav, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Toinen.")], CancellationToken.None);
+
+        var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None);
+
+        Assert.Equal("Toinen.", cached!.Speakers.Single().Text);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(wav)!));
+    }
+
     [Fact]
     public void LabelTracks_names_speaker_track_by_spans_and_drops_microphone_echo()
     {
