@@ -213,6 +213,49 @@ public class SpeakerClusteringTests
         Assert.Equal(TimeSpan.FromSeconds(4.25), result[0].End);
     }
 
+    [Fact]
+    public void Maximum_applies_even_when_every_span_is_too_short_to_embed()
+    {
+        var spans = Spans((0, 0.5, 0), (1, 1.5, 1), (2, 2.5, 2), (3, 3.5, 0), (4, 4.5, 2));
+
+        var result = SpeakerClustering.Refine(spans, [null, null, null, null, null], SpeakerRefinement.Default, maxSpeakers: 2);
+
+        Assert.Equal(2, result.Select(s => s.Speaker).Distinct().Count());
+        Assert.Equal(result[0].Speaker, result[3].Speaker);
+        Assert.Equal(result[2].Speaker, result[4].Speaker);
+        Assert.All(result, s => Assert.Null(s.Confidence));
+    }
+
+    [Fact]
+    public void Without_embeddings_the_speakers_with_the_most_speech_stay_and_the_others_join_the_nearest_span_in_time()
+    {
+        var spans = Spans((0, 0.9, 0), (1, 1.9, 0), (2, 2.4, 1), (2.5, 2.9, 2), (10, 10.9, 0));
+
+        var result = SpeakerClustering.Refine(spans, [null, null, null, null, null], SpeakerRefinement.Default, maxSpeakers: 1);
+
+        Assert.All(result, s => Assert.Equal(0, s.Speaker));
+    }
+
+    [Fact]
+    public void Without_embeddings_a_maximum_of_zero_still_leaves_one_speaker()
+    {
+        var spans = Spans((0, 0.5, 0), (1, 1.5, 1));
+
+        var result = SpeakerClustering.Refine(spans, [null, null], SpeakerRefinement.Default, maxSpeakers: 0);
+
+        Assert.Equal([0, 0], result.Select(s => s.Speaker));
+    }
+
+    [Fact]
+    public void Without_embeddings_and_without_a_maximum_the_speakers_are_kept()
+    {
+        var spans = Spans((0, 0.5, 4), (1, 1.5, 7), (2, 2.5, 9));
+
+        var result = SpeakerClustering.Refine(spans, [null, null, null], SpeakerRefinement.Default);
+
+        Assert.Equal([0, 1, 2], result.Select(s => s.Speaker));
+    }
+
     private static List<SpeakerSpan> Spans(params (double Start, double End, int Speaker)[] spans) =>
         [.. spans.Select(s => new SpeakerSpan(TimeSpan.FromSeconds(s.Start), TimeSpan.FromSeconds(s.End), s.Speaker))];
 }

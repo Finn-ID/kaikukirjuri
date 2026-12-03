@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         levelTimer.Tick += (_, _) => UpdateLevels();
         scheduleTimer.Tick += OnScheduleTick;
         ShowViewMode();
+        UpdateReseparateButton();
     }
 
     private void OnViewModeClick(object sender, RoutedEventArgs e)
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
     {
         var expanded = settings.ExpandedView;
         var full = expanded ? Visibility.Visible : Visibility.Collapsed;
-        FullCard.Visibility = SettingsExpander.Visibility = TranscribeFileButton.Visibility = TranscriptHelp.Visibility = full;
+        FullCard.Visibility = SettingsExpander.Visibility = TranscribeFileButton.Visibility = ReseparateButton.Visibility = TranscriptHelp.Visibility = full;
         SimpleCard.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         SpeakerPanel.Visibility = expanded && SpeakerList.HasItems ? Visibility.Visible : Visibility.Collapsed;
         var showTranscript = expanded || transcriptRevealed;
@@ -483,14 +484,16 @@ public partial class MainWindow : Window
         var fraction = new Progress<double>(ShowTaskbarProgress);
         using var cancellation = new CancellationTokenSource();
         transcriptionCancellation = cancellation;
+        CancelButton.Content = CancelTranscriptionText;
         CancelButton.Visibility = Visibility.Visible;
+        UpdateReseparateButton();
         try
         {
-            var options = new TranscriptionOptions(settings.WhisperModelPath, settings.OutputFolder, settings.Vocabulary, settings.SpeakerCount,
-                settings.MeetingMode, TitleBox.Text, ParticipantsBox.Text);
+            var options = CurrentOptions();
             var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, cancellation.Token, fraction));
             StopPlayback();
             transcriptAudioPath = wavPath;
+            microphoneName = null;
             transcriptRevealed = false;
             SimpleResultText.Text = $"Litterointi valmis: {Path.GetFileName(path)}";
             ShowTranscript(text, path);
@@ -519,8 +522,79 @@ public partial class MainWindow : Window
                 transcriptionCancellation = null;
                 CancelButton.Visibility = Visibility.Collapsed;
             }
+            UpdateReseparateButton();
         }
     }
+
+    /// <summary>The transcription settings as they are on screen now.</summary>
+    private TranscriptionOptions CurrentOptions() =>
+        new(settings.WhisperModelPath, settings.OutputFolder, settings.Vocabulary, settings.SpeakerCount, settings.MeetingMode, TitleBox.Text, ParticipantsBox.Text);
+
+    /// <summary>
+    /// Erottelee näkyvän litteroinnin puhujat uudelleen välimuistissa olevasta Whisper-tuloksesta ilman uutta
+    /// puheentunnistusta ja kirjoittaa tuloksen litterointitiedoston päälle. Puhujien enimmäismäärä luetaan
+    /// puhujamääräkentästä. Peruutus ja virhe jättävät aiemman litteroinnin ennalleen. Käyttää samaa tilariviä,
+    /// tehtäväpalkin edistymispalkkia ja peruutusnappia kuin litterointi.
+    /// </summary>
+    private async void OnReseparateClick(object sender, RoutedEventArgs e)
+    {
+        if (transcriptPath is not { } path || transcriptAudioPath is not { } audio || transcriptionCancellation is not null) return;
+        var progress = new Progress<string>(ShowTranscriptionStatus);
+        using var cancellation = new CancellationTokenSource();
+        transcriptionCancellation = cancellation;
+        CancelButton.Content = CancelReseparationText;
+        CancelButton.Visibility = Visibility.Visible;
+        TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Indeterminate;
+        UpdateReseparateButton();
+        try
+        {
+            var options = CurrentOptions();
+            var previous = transcript;
+            var name = microphoneName;
+            var text = await Task.Run(() => TranscriptionJob.ReseparateAsync(audio, path, previous, options, name, progress, cancellation.Token));
+            if (transcriptPath == path)
+                ShowTranscript(text, path);
+            ShowTranscriptionStatus($"Puhujat erotettu uudelleen ja tallennettu: {Path.GetFileName(path)}");
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+        }
+        catch (OperationCanceledException)
+        {
+            ShowTranscriptionStatus("Puhujien erottelu peruutettu. Aiempi litterointi on ennallaan.");
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+        }
+        catch (Exception ex)
+        {
+            ShowTranscriptionStatus($"Puhujien erottelu epäonnistui: {ex.Message}. Aiempi litterointi on ennallaan.");
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Error;
+            TaskbarItemInfo.ProgressValue = 1;
+        }
+        finally
+        {
+            if (transcriptionCancellation == cancellation)
+            {
+                transcriptionCancellation = null;
+                CancelButton.Visibility = Visibility.Collapsed;
+            }
+            CancelButton.Content = CancelTranscriptionText;
+            UpdateReseparateButton();
+        }
+    }
+
+    /// <summary>Ottaa uudelleenerottelun napin käyttöön vain, kun se voi toimia, ja kertoo muuten työkaluvihjeessä, mikä puuttuu.</summary>
+    private void UpdateReseparateButton()
+    {
+        var blocker = ReseparateBlocker();
+        ReseparateButton.IsEnabled = blocker is null;
+        ReseparateButton.ToolTip = blocker ?? ReseparateHelp;
+    }
+
+    /// <summary>Syy, miksi puhujia ei voi nyt erotella uudelleen, tai null, kun se onnistuu.</summary>
+    private string? ReseparateBlocker() =>
+        transcriptionCancellation is not null ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
+        : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
+        : !File.Exists(transcriptAudioPath) ? "Äänitettä ei löydy, joten puhujia ei voi erotella uudelleen."
+        : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy (se poistetaan 30 päivän kuluttua), joten puhujia ei voi erotella uudelleen."
+        : null;
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => transcriptionCancellation?.Cancel();
 
@@ -564,6 +638,8 @@ public partial class MainWindow : Window
         if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers || transcriptPath is null) return;
         var names = speakers.Where(s => !string.IsNullOrWhiteSpace(s.Name)).ToDictionary(s => s.Label, s => s.Name!);
         if (names.Count == 0) return;
+        if (names.TryGetValue(microphoneName ?? TranscriptBuilder.Me, out var renamedMicrophone))
+            microphoneName = renamedMicrophone.Trim();
         var text = TranscriptBuilder.RenameSpeakers(transcript, names);
         try
         {
@@ -988,6 +1064,12 @@ public partial class MainWindow : Window
     private string? transcriptPath;
     private string transcript = "";
     private string? transcriptAudioPath;
+    private string? microphoneName;
+    private const string CancelTranscriptionText = "Peruuta litterointi";
+    private const string CancelReseparationText = "Peruuta erottelu";
+    private const string ReseparateHelp =
+        "Erottelee puhujat äänitteestä uudelleen ilman uutta puheentunnistusta. Puhujien enimmäismääräksi tulee Puhujien määrä -kentän luku. " +
+        "Puhujille antamasi nimet nollautuvat, koska uusi jako voi tarkoittaa muita henkilöitä; oma nimesi etäpalaverissa säilyy.";
     private WasapiPlayer? player;
     private AudioFileReader? playbackReader;
     private MMDevice? playbackDevice;

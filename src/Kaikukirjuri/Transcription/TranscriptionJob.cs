@@ -40,7 +40,8 @@ public static class TranscriptionJob
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
-            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), status), ct);
+            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, status, ct);
+            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), ct);
 
             using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
             status.Report("Litteroi… etsitään puhetta");
@@ -48,17 +49,16 @@ public static class TranscriptionJob
             var speakerSpeech = await transcriber.DetectSpeechAsync(speakers, ct);
             var report = ProgressReporter(SpeechDuration(micSpeech) + SpeechDuration(speakerSpeech), status, fraction);
             var micDuration = SpeechDuration(micSpeech);
-            var mine = await transcriber.TranscribeAsync(microphone, micSpeech, room ? TranscriptBuilder.Room : TranscriptBuilder.Me, report, ct);
+            var mine = await transcriber.TranscribeAsync(microphone, micSpeech, TranscriptBuilder.MicrophoneLabel(options.Mode), report, ct);
             var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
-            await SaveCacheAsync(wavPath, mine, theirs, status, ct);
+            await SaveCacheAsync(wavPath, options.Mode, mine, theirs, status, ct);
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
             var (micSpans, speakerSpans) = await diarization;
 
             status.Report("Litteroi… yhdistetään");
-            (mine, theirs) = LabelTracks(mine, theirs, micSpans, speakerSpans, room);
-            var merged = TranscriptBuilder.CollapseRepeats(TranscriptBuilder.Merge(mine, theirs));
+            var merged = LabelAndMerge(mine, theirs, micSpans, speakerSpans, room);
             var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
 
             status.Report("Litteroi… tallennetaan");
@@ -68,6 +68,60 @@ public static class TranscriptionJob
         {
             Queue.Release();
         }
+    }
+
+    /// <summary>
+    /// Separates the speakers of a finished transcription again without transcribing: the recording is diarized again
+    /// (with the speaker limit of <paramref name="options"/>, in the meeting mode of the cached run) and the transcript is
+    /// rebuilt from the cached Whisper output, keeping its heading, then written over <paramref name="transcriptPath"/>
+    /// in the same format as a normal run. The replaced file is kept next to it as a backup, because the user may have
+    /// corrected its text by hand. Nothing is written when the diarization fails or is cancelled, so the
+    /// earlier transcript stays as it was. Speaker names the user gave to diarized speakers do not carry over, because
+    /// the new numbering ("Puhuja 1"…) may mean other people; the name of the microphone track does, see
+    /// <paramref name="microphoneName"/>.
+    /// </summary>
+    /// <param name="previousText">The transcript being replaced; only its heading is used.</param>
+    /// <param name="microphoneName">The name the user gave to the microphone's "Minä" track, or null; that track is not diarized in a remote meeting, so the name stays valid.</param>
+    /// <param name="diarize">Test seam: replaces the diarization of one track (samples and speaker limit); null runs the real <see cref="Diarizer"/>, which reports a failure instead of hiding it.</param>
+    /// <returns>The new transcript text for the view, with uncertain words marked.</returns>
+    /// <exception cref="FileNotFoundException">The recording has no Whisper cache.</exception>
+    /// <exception cref="InvalidDataException">The Whisper cache is unusable, see <see cref="WhisperCache.LoadAsync"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    internal static async Task<string> ReseparateAsync(string audioPath, string transcriptPath, string previousText, TranscriptionOptions options, string? microphoneName, IProgress<string> status, CancellationToken ct, Func<float[], int?, List<SpeakerSpan>>? diarize = null, string? cacheFolder = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var cached = await WhisperCache.LoadAsync(audioPath, ct, cacheFolder) ?? throw new FileNotFoundException("Whisper-välimuistia ei löydy.");
+        var (microphone, speakers) = ReadAudio(audioPath);
+        var room = cached.Mode == MeetingMode.Room && microphone.Length > 0;
+        var maxSpeakers = MaxSpeakers(options with { Mode = cached.Mode }, microphone.Length > 0);
+
+        status.Report("Erotellaan puhujia uudelleen…");
+        var (micSpans, speakerSpans) = DiarizeTracks(microphone, speakers, room, maxSpeakers, diarize ?? ((samples, max) => DiarizeTrack(samples, max, ct)));
+
+        status.Report("Erotellaan puhujia uudelleen… tallennetaan");
+        var text = RebuildTranscript(previousText, cached, micSpans, speakerSpans, room, microphoneName);
+        await ReplaceTextAsync(transcriptPath, text, ct);
+        return text;
+    }
+
+    /// <summary>
+    /// The transcript text built from cached Whisper output and fresh diarization: the heading of the previous
+    /// transcript followed by the merged, speaker-labeled lines, with the microphone track's own name if it had one.
+    /// </summary>
+    internal static string RebuildTranscript(string previousText, CachedTranscription cached, IReadOnlyList<SpeakerSpan> micSpans, IReadOnlyList<SpeakerSpan> speakerSpans, bool room, string? microphoneName)
+    {
+        var merged = LabelAndMerge(cached.Microphone, cached.Speakers, micSpans, speakerSpans, room);
+        var text = TranscriptBuilder.Header(previousText) + TranscriptBuilder.FormatLines(merged);
+        return microphoneName is null
+            ? text
+            : TranscriptBuilder.RenameSpeakers(text, new Dictionary<string, string> { [TranscriptBuilder.Me] = microphoneName });
+    }
+
+    /// <summary>Labels the speakers of both tracks (see <see cref="LabelTracks"/>), merges the tracks in time order and collapses repeated phrases.</summary>
+    private static List<Utterance> LabelAndMerge(IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, IReadOnlyList<SpeakerSpan> micSpans, IReadOnlyList<SpeakerSpan> speakerSpans, bool room)
+    {
+        var (mine, theirs) = LabelTracks(microphone, speakers, micSpans, speakerSpans, room);
+        return TranscriptBuilder.CollapseRepeats(TranscriptBuilder.Merge(mine, theirs));
     }
 
     /// <summary>
@@ -87,11 +141,11 @@ public static class TranscriptionJob
     /// <summary>
     /// Saves the Whisper output next to the recording; a failure is reported on the status line but does not fail the transcription.
     /// </summary>
-    private static async Task SaveCacheAsync(string wavPath, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> status, CancellationToken ct)
+    private static async Task SaveCacheAsync(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> status, CancellationToken ct)
     {
         try
         {
-            await WhisperCache.SaveAsync(wavPath, mine, theirs, ct);
+            await WhisperCache.SaveAsync(wavPath, mode, mine, theirs, ct);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -143,9 +197,40 @@ public static class TranscriptionJob
     {
         Directory.CreateDirectory(outputFolder);
         var path = OutputFiles.NextFreePath(outputFolder, TextFileName(wavPath));
-        await File.WriteAllTextAsync(path, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
+        await WriteTextAsync(path, text, ct);
         return (text, path);
     }
+
+    /// <summary>Writes the transcript to the file as UTF-8 with a byte order mark and without the uncertain-word marks, replacing an existing file.</summary>
+    private static Task WriteTextAsync(string path, string text, CancellationToken ct) =>
+        File.WriteAllTextAsync(path, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
+
+    /// <summary>
+    /// Replaces the transcript file in one step: the new text is written to a temporary file first, then swapped in, and
+    /// the old file stays next to it as "… litterointi (ennen erottelua).txt" (or "(2)" and so on, so an earlier
+    /// backup is never overwritten). A cancelled or failed write leaves the old file untouched. A transcript file that
+    /// has been deleted is simply written again.
+    /// </summary>
+    private static async Task ReplaceTextAsync(string path, string text, CancellationToken ct)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await WriteTextAsync(temporary, text, ct);
+            if (File.Exists(path))
+                File.Replace(temporary, path, OutputFiles.NextFreePath(Path.GetDirectoryName(path)!, BackupFileName(path)));
+            else
+                File.Move(temporary, path);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    /// <summary>"x litterointi.txt" → "x litterointi (ennen erottelua).txt".</summary>
+    private static string BackupFileName(string transcriptPath) =>
+        $"{Path.GetFileNameWithoutExtension(transcriptPath)} (ennen erottelua){Path.GetExtension(transcriptPath)}";
 
     /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; muu nimi saa päätteen " litterointi".</summary>
     /// <remarks>Vain viimeinen " nauhoitus" vaihdetaan, jotta sama sana otsikossa säilyy.</remarks>
@@ -180,25 +265,36 @@ public static class TranscriptionJob
     /// <summary>
     /// Erottelee puhujat peräkkäin prosessorilla: neuvotteluhuoneessa ensin mikrofoniraita, sitten kaiutinraita.
     /// Puhujamäärän yläraja koskee neuvotteluhuoneessa mikrofoniraitaa (käyttäjä mukaan lukien) ja muuten kaiutinraitaa
-    /// (käyttäjää ei lasketa); toinen tunnistetaan automaattisesti.
+    /// (käyttäjää ei lasketa); toinen tunnistetaan automaattisesti. <paramref name="diarize"/> erottelee yhden raidan
+    /// annetulla puhujarajalla.
     /// </summary>
-    private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? maxSpeakers, IProgress<string> status) =>
+    private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? maxSpeakers, Func<float[], int?, List<SpeakerSpan>> diarize) =>
         room
-            ? (DiarizeOrEmpty(microphone, maxSpeakers, status), DiarizeOrEmpty(speakers, null, status))
-            : ([], DiarizeOrEmpty(speakers, maxSpeakers, status));
+            ? (diarize(microphone, maxSpeakers), diarize(speakers, null))
+            : ([], diarize(speakers, maxSpeakers));
 
-    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? maxSpeakers, IProgress<string> status)
+    /// <summary>
+    /// Diarizes one track; a failure is reported on the status line and gives no spans, so that the transcription still
+    /// finishes (all speakers get the neutral label). A cancellation is not a failure and propagates.
+    /// </summary>
+    private static List<SpeakerSpan> DiarizeOrEmpty(float[] speakers, int? maxSpeakers, IProgress<string> status, CancellationToken ct)
     {
         try
         {
-            using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, maxSpeakers: maxSpeakers);
-            return diarizer.Diarize(speakers);
+            return DiarizeTrack(speakers, maxSpeakers, ct);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             status.Report($"Puhujia ei eroteltu: {e.Message}");
             return [];
         }
+    }
+
+    /// <summary>Diarizes one track with the app's models; throws on failure, and <see cref="OperationCanceledException"/> on cancellation.</summary>
+    private static List<SpeakerSpan> DiarizeTrack(float[] speakers, int? maxSpeakers, CancellationToken ct)
+    {
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath, maxSpeakers: maxSpeakers);
+        return diarizer.Diarize(speakers, ct);
     }
 
     /// <summary>

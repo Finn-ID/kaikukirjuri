@@ -43,10 +43,15 @@ public sealed class Diarizer : IDisposable
     /// Returns the speech spans ordered by start time, with merged speakers and a confidence on every span that
     /// could be embedded; an empty list for silence.
     /// </summary>
-    public List<SpeakerSpan> Diarize(float[] samples16k)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="ct"/> was cancelled. It is checked before the segmentation and between the spans of the embedding
+    /// step; sherpa's own segmentation and clustering call cannot be interrupted once started.
+    /// </exception>
+    public List<SpeakerSpan> Diarize(float[] samples16k, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var spans = Split(samples16k);
-        return spans.Count == 0 ? spans : SpeakerClustering.Refine(spans, Embed(samples16k, spans), refinement, maxSpeakers);
+        return spans.Count == 0 ? spans : SpeakerClustering.Refine(spans, Embed(samples16k, spans, ct), refinement, maxSpeakers);
     }
 
     /// <summary>The over-split result of sherpa's own clustering, ordered by start time; the first step of <see cref="Diarize"/>.</summary>
@@ -59,10 +64,26 @@ public sealed class Diarizer : IDisposable
     /// One speaker embedding per span, in the same order, or null for a span shorter than <see cref="MinEmbeddedSeconds"/>;
     /// a span longer than <see cref="MaxEmbeddedSeconds"/> is embedded from its middle part.
     /// </summary>
-    public List<float[]?> Embed(float[] samples16k, IReadOnlyList<SpeakerSpan> spans)
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled; it is checked before every span.</exception>
+    public List<float[]?> Embed(float[] samples16k, IReadOnlyList<SpeakerSpan> spans, CancellationToken ct = default)
     {
-        extractor ??= CreateExtractor(embeddingModelPath);
-        return [.. spans.Select(s => EmbedSpan(extractor, samples16k, s))];
+        var current = extractor ??= CreateExtractor(embeddingModelPath);
+        return EmbedEach(spans, span => EmbedSpan(current, samples16k, span), ct);
+    }
+
+    /// <summary>
+    /// Applies <paramref name="embed"/> to the spans in order and stops with <see cref="OperationCanceledException"/>
+    /// before the first span that comes after a cancellation, so a long meeting does not keep embedding after cancel.
+    /// </summary>
+    internal static List<float[]?> EmbedEach(IReadOnlyList<SpeakerSpan> spans, Func<SpeakerSpan, float[]?> embed, CancellationToken ct)
+    {
+        var embeddings = new List<float[]?>(spans.Count);
+        foreach (var span in spans)
+        {
+            ct.ThrowIfCancellationRequested();
+            embeddings.Add(embed(span));
+        }
+        return embeddings;
     }
 
     /// <summary>Releases the native diarization and embedding models.</summary>

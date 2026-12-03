@@ -1,35 +1,62 @@
+using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Stores the raw Whisper output of a recording as JSON next to the WAV file, so that speaker separation can be
-/// rerun (for experiments or a later "re-separate speakers" feature) without transcribing again. The cache holds
-/// the segments of both tracks before hallucination removal, speaker assignment and merging.
+/// Stores the raw Whisper output of a recording as JSON in the app's own cache folder, so that speaker separation can
+/// be rerun (for experiments or "re-separate speakers") without transcribing again. The cache holds the segments of
+/// both tracks before hallucination removal, speaker assignment and merging, and the meeting mode, so that a reload
+/// labels the tracks exactly as the original run did. Each cache file is named by a hash of the full path of the audio
+/// file, so recordings with the same name stem ("palaveri.mp3", "palaveri.wav") never share one, and the path is also
+/// stored in the file and checked on loading. A cache is deleted 30 days after it was written; see <see cref="DeleteExpired"/>.
 /// </summary>
 /// <example>
 /// <code>
-/// await WhisperCache.SaveAsync(wavPath, microphone, speakers, ct);
+/// await WhisperCache.SaveAsync(wavPath, MeetingMode.Remote, microphone, speakers, ct);
 /// var cached = await WhisperCache.LoadAsync(wavPath, ct); // null when the recording has no cache
 /// </code>
 /// </example>
 public static class WhisperCache
 {
-    /// <summary>"x nauhoitus.wav" → "x nauhoitus.whisper.json".</summary>
-    public static string PathFor(string wavPath) => Path.ChangeExtension(wavPath, Extension);
+    /// <summary>The cache folder, <c>%LOCALAPPDATA%\Kaikukirjuri\cache</c>, next to the models and the settings.</summary>
+    public static string Folder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kaikukirjuri", "cache");
+
+    /// <summary>
+    /// The cache key of an audio file: the SHA-256 of its full path, with relative parts resolved and the case ignored
+    /// (Windows paths are case-insensitive), as lowercase hexadecimal.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// KeyOf(@"C:\Meetings\a.wav") == KeyOf(@"c:\meetings\.\A.WAV") // true
+    /// </code>
+    /// </example>
+    public static string KeyOf(string audioPath) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(audioPath).ToUpperInvariant())));
+
+    /// <summary>The cache file of the audio file in <paramref name="folder"/> (the app's cache folder by default): "&lt;key&gt;.whisper.json".</summary>
+    public static string PathFor(string audioPath, string? folder = null) => Path.Combine(folder ?? Folder, KeyOf(audioPath) + Extension);
+
+    /// <summary>Whether the audio file has a cache file; it may still turn out unreadable when loaded.</summary>
+    public static bool Exists(string audioPath, string? folder = null) => File.Exists(PathFor(audioPath, folder));
 
     /// <summary>
     /// Writes the cache file for the recording, replacing an earlier one. The text goes to a temporary file first, so a
     /// failed or cancelled write neither destroys the earlier cache nor leaves a half-written one or a stray temporary
     /// copy of the transcript behind.
     /// </summary>
-    public static async Task SaveAsync(string wavPath, IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, CancellationToken ct)
+    /// <param name="mode">The meeting mode of the run; it decides how the microphone track is labeled when the cache is loaded.</param>
+    public static async Task SaveAsync(string audioPath, MeetingMode mode, IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, CancellationToken ct, string? folder = null)
     {
-        var cache = new CacheFile(CurrentVersion, [.. microphone.Select(ToSegment)], [.. speakers.Select(ToSegment)]);
-        var path = PathFor(wavPath);
+        var cache = new CacheFile(CurrentVersion, Path.GetFullPath(audioPath), mode, [.. microphone.Select(ToSegment)], [.. speakers.Select(ToSegment)]);
+        var path = PathFor(audioPath, folder);
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         try
         {
             await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(cache, JsonOptions), ct);
@@ -42,22 +69,63 @@ public static class WhisperCache
     }
 
     /// <summary>
-    /// Reads the cache of the recording; null when none exists. The utterances carry the neutral speaker label
-    /// <paramref name="speaker"/> until the caller assigns speakers.
+    /// Reads the cache of the audio file; null when none exists. The microphone utterances carry the label of the
+    /// cached meeting mode ("Minä" or "Huone") and the speaker utterances the neutral label "Muut" until the caller
+    /// assigns speakers.
     /// </summary>
-    /// <exception cref="InvalidDataException">The file was written by an incompatible version or is unreadable. The messages
-    /// leave out the file path, because recording names can reveal who met about what.</exception>
-    public static async Task<CachedTranscription?> LoadAsync(string wavPath, CancellationToken ct, string speaker = TranscriptBuilder.Others)
+    /// <exception cref="InvalidDataException">The file was written by an incompatible version, is unreadable, or belongs to
+    /// another audio file. The messages leave out the file path, because recording names can reveal who met about what.</exception>
+    public static async Task<CachedTranscription?> LoadAsync(string audioPath, CancellationToken ct, string? folder = null)
     {
-        var path = PathFor(wavPath);
+        var path = PathFor(audioPath, folder);
         if (!File.Exists(path))
             return null;
         var cache = Parse(await File.ReadAllTextAsync(path, ct));
         if (cache.Version != CurrentVersion)
             throw new InvalidDataException($"The Whisper cache has version {cache.Version}, expected {CurrentVersion}.");
+        if (!string.Equals(cache.Source, Path.GetFullPath(audioPath), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The Whisper cache belongs to another recording.");
+        var microphoneLabel = TranscriptBuilder.MicrophoneLabel(cache.Mode);
         return new CachedTranscription(
-            [.. cache.Microphone.Select(s => ToUtterance(s, speaker))],
-            [.. cache.Speakers.Select(s => ToUtterance(s, speaker))]);
+            cache.Mode,
+            [.. cache.Microphone.Select(s => ToUtterance(s, microphoneLabel))],
+            [.. cache.Speakers.Select(s => ToUtterance(s, TranscriptBuilder.Others))]);
+    }
+
+    /// <summary>
+    /// Deletes the cache files (and leftover temporary copies) in the folder that were last written more than
+    /// <see cref="MaxAge"/> before <paramref name="nowUtc"/>. A file that cannot be deleted (in use, no permission) is
+    /// left for the next start and reported to the trace log without its name, so one stuck file does not keep the
+    /// others from being deleted. A missing folder is not an error.
+    /// </summary>
+    /// <returns>The number of files deleted.</returns>
+    public static int DeleteExpired(DateTime nowUtc, string? folder = null)
+    {
+        folder ??= Folder;
+        if (!Directory.Exists(folder))
+            return 0;
+        var deleted = 0;
+        foreach (var file in Directory.EnumerateFiles(folder, "*" + Extension + "*"))
+            if (TryDeleteIfOlderThan(file, nowUtc - MaxAge))
+                deleted++;
+        return deleted;
+    }
+
+    /// <summary>Deletes the file when it was last written before the limit; false when it is newer or could not be deleted.</summary>
+    private static bool TryDeleteIfOlderThan(string file, DateTime limitUtc)
+    {
+        try
+        {
+            if (File.GetLastWriteTimeUtc(file) >= limitUtc)
+                return false;
+            File.Delete(file);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"An expired Whisper cache file could not be deleted: {e.GetType().Name}");
+            return false;
+        }
     }
 
     /// <summary>Reads the cache JSON; a truncated or malformed file is an <see cref="InvalidDataException"/>, like any other unusable cache.</summary>
@@ -66,7 +134,7 @@ public static class WhisperCache
         try
         {
             var cache = JsonSerializer.Deserialize<CacheFile>(json, JsonOptions);
-            return cache is { Microphone: not null, Speakers: not null } ? cache : throw new InvalidDataException("The Whisper cache is empty or incomplete.");
+            return cache is { Source: not null, Microphone: not null, Speakers: not null } ? cache : throw new InvalidDataException("The Whisper cache is empty or incomplete.");
         }
         catch (JsonException e)
         {
@@ -80,11 +148,14 @@ public static class WhisperCache
     /// <summary>The utterance of a cached segment under the given neutral speaker label.</summary>
     private static Utterance ToUtterance(CachedSegment segment, string speaker) => new(segment.Start, segment.End, speaker, segment.Text, segment.Words);
 
+    /// <summary>How long a cache file is kept after it was written.</summary>
+    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
+
     private const string Extension = ".whisper.json";
-    private const int CurrentVersion = 1;
+    private const int CurrentVersion = 2;
     private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
 
-    private sealed record CacheFile(int Version, List<CachedSegment> Microphone, List<CachedSegment> Speakers);
+    private sealed record CacheFile(int Version, string Source, MeetingMode Mode, List<CachedSegment> Microphone, List<CachedSegment> Speakers);
 }
 
 /// <summary>
@@ -93,5 +164,5 @@ public static class WhisperCache
 /// </summary>
 public sealed record CachedSegment(TimeSpan Start, TimeSpan End, string Text, IReadOnlyList<TimedWord>? Words);
 
-/// <summary>The cached segments of both tracks as utterances.</summary>
-public sealed record CachedTranscription(IReadOnlyList<Utterance> Microphone, IReadOnlyList<Utterance> Speakers);
+/// <summary>The cached segments of both tracks as utterances, and the meeting mode of the run that produced them.</summary>
+public sealed record CachedTranscription(MeetingMode Mode, IReadOnlyList<Utterance> Microphone, IReadOnlyList<Utterance> Speakers);

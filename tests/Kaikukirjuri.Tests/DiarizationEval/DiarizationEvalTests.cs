@@ -14,7 +14,7 @@ namespace Kaikukirjuri.Tests.DiarizationEval;
 ///   x.wav              the app's stereo recording (right channel is diarized) or a mono/other WAV
 ///   x.rttm             optional reference RTTM: gives speaker count, DER and JER
 ///   x.reference.txt    optional hand-corrected copy of the app's transcript text: gives speaker count and WDER
-///   x.whisper.json     the Whisper cache the app writes next to the recording; needed for WDER
+///   (cache)            the Whisper cache the app writes in its own cache folder, keyed by the recording's full path; needed for WDER
 ///
 /// Optional variables: KAIKUKIRJURI_EMBEDDING (embedding model path), KAIKUKIRJURI_THRESHOLD, KAIKUKIRJURI_SPEAKERS
 /// (known speaker count) and KAIKUKIRJURI_WINDOW_SHIFT.
@@ -83,7 +83,7 @@ public class DiarizationEvalTests(ITestOutputHelper output)
         var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None);
         if (cached is null)
         {
-            output.WriteLine("  WDER skipped: no .whisper.json next to the recording");
+            output.WriteLine("  WDER skipped: the app has no Whisper cache for this recording path");
             return;
         }
         var (_, theirs) = TranscriptionJob.LabelTracks(cached.Microphone, cached.Speakers, [], spans, room: false);

@@ -127,10 +127,33 @@ public static partial class TranscriptBuilder
         if (Participants(participants) is { } names)
             text.Append($"Osallistujat: {names}\r\n");
         text.Append("\r\n");
+        text.Append(FormatLines(utterances));
+        return text.ToString();
+    }
+
+    /// <summary>The speaker lines "[hh:mm:ss] Puhuja: teksti" of the utterances, each ending in CRLF; the part of <see cref="Format"/> below the heading.</summary>
+    public static string FormatLines(IReadOnlyList<Utterance> utterances)
+    {
+        var text = new StringBuilder();
         foreach (var u in utterances)
             text.Append(CultureInfo.InvariantCulture, $"[{u.Start:hh\\:mm\\:ss}] {u.Speaker}: {u.Text}\r\n");
         return text.ToString();
     }
+
+    /// <summary>
+    /// The heading of a finished transcript: everything before its first speaker line (title line, participants and
+    /// the blank line), so that a rebuilt transcript keeps the heading it had.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Header("Kaikukirjuri – nauhoitus 1.12.2026 klo 10:00, kesto 5 min\r\n\r\n[00:00:05] Minä: Terve\r\n") // the first line and the blank line
+    /// </code>
+    /// </example>
+    public static string Header(string transcript) =>
+        SpeakerLine().Match(transcript) is { Success: true } first ? transcript[..first.Index] : transcript;
+
+    /// <summary>The speaker label of the microphone track: "Huone" in a room meeting, otherwise "Minä".</summary>
+    public static string MicrophoneLabel(MeetingMode mode) => mode == MeetingMode.Room ? Room : Me;
 
     /// <summary>Puhujanimet valmiista tekstistä esiintymisjärjestyksessä ("Minä", "Puhuja 1" …).</summary>
     public static List<string> Speakers(string transcript) =>

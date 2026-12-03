@@ -60,6 +60,17 @@ public class DiarizerTests(ITestOutputHelper output)
     }
 
     [SkippableFact, Trait("Category", "Integration")]
+    public void A_cancelled_token_stops_the_diarization()
+    {
+        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        using var diarizer = new Diarizer(ModelStore.SegmentationPath, ModelStore.EmbeddingPath);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => diarizer.Diarize(TestAudio.Silence(10), cancellation.Token));
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
     public void Silence_gives_no_spans()
     {
         Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");

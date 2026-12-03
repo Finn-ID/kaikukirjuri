@@ -43,7 +43,8 @@ public static class SpeakerClustering
     /// Confidence is the cosine similarity of the span's embedding to its own speaker's centroid (without the span
     /// itself) minus the highest similarity to any other centroid: near 0 means doubtful, large means clear. It is null for a span without an
     /// embedding and when only one speaker remains. Spans of speakers that have no embedded span at all take the
-    /// speaker of the nearest span in time.
+    /// speaker of the nearest span in time. When no span has an embedding at all, the maximum is applied by time alone:
+    /// the speakers with the most speech stay, and the spans of the others take the nearest kept speaker in time.
     /// </remarks>
     public static List<SpeakerSpan> Refine(IReadOnlyList<SpeakerSpan> spans, IReadOnlyList<float[]?> embeddings, SpeakerRefinement refinement, int? maxSpeakers = null)
     {
@@ -53,7 +54,7 @@ public static class SpeakerClustering
         var vectors = embeddings.Select(Normalize).ToList();
         var clusters = BuildClusters(spans, vectors);
         if (clusters.Count == 0)
-            return Renumber(spans, spans.Select(s => s.Speaker).ToList(), vectors, []);
+            return Renumber(spans, CapWithoutEmbeddings(spans, maxSpeakers), vectors, []);
 
         var totalSpeech = spans.Sum(s => Seconds(s));
         MergeSimilar(clusters, refinement.MergeSimilarity);
@@ -62,6 +63,24 @@ public static class SpeakerClustering
 
         var labels = AssignSpeakers(spans, clusters);
         return Renumber(spans, labels, vectors, clusters);
+    }
+
+    /// <summary>
+    /// The sherpa speaker of every span when no span could be embedded, so voices cannot be compared: with a maximum,
+    /// the speakers with the most speech stay and the spans of the others take the speaker of the nearest span in time
+    /// that belongs to a kept speaker.
+    /// </summary>
+    private static List<int> CapWithoutEmbeddings(IReadOnlyList<SpeakerSpan> spans, int? maxSpeakers)
+    {
+        if (maxSpeakers is not { } max)
+            return [.. spans.Select(s => s.Speaker)];
+        var kept = spans.GroupBy(s => s.Speaker)
+            .OrderByDescending(group => group.Sum(Seconds))
+            .Take(Math.Max(1, max))
+            .Select(group => group.Key)
+            .ToHashSet();
+        var anchored = spans.Where(s => kept.Contains(s.Speaker)).ToList();
+        return [.. spans.Select(s => kept.Contains(s.Speaker) ? s.Speaker : anchored.MinBy(a => Gap(a, s)).Speaker)];
     }
 
     /// <summary>One cluster per sherpa speaker that has at least one embedded span; the vectors are summed so that clusters merge exactly.</summary>

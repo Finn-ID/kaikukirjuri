@@ -109,8 +109,8 @@ valmis** (transcription ready) card appears with buttons to show the text,
 copy it to the clipboard and open the folder.
 
 The **Laajenna** (expand) button in the title bar shows the full interface
-(title, participants, number of speakers, pause, naming speakers,
-transcribing an existing audio file, and settings), and **Yksinkertainen
+(title, participants, number of speakers, pause, naming and re-separating
+speakers, transcribing an existing audio file, and settings), and **Yksinkertainen
 näkymä** returns to the simple view. The chosen view is remembered.
 
 ## Scheduling
@@ -160,12 +160,21 @@ näkymä** returns to the simple view. The chosen view is remembered.
 5. The text is shown in the app and saved to the output folder (default
    `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The
    recording is kept next to it as a `nauhoitus.wav` file and can be
-   transcribed again with **Litteroi tiedosto…** (transcribe file). A
-   `nauhoitus.whisper.json` file with Whisper's raw output (the full text of
-   the transcript with word timings) is saved next to it; it is as sensitive
-   as the transcript, so delete it together with the recording. The same
+   transcribed again with **Litteroi tiedosto…** (transcribe file). The same
    button also transcribes audio files from elsewhere (MP3, M4A, WMA or
-   WAV).
+   WAV). Whisper's raw output (the full text of the transcript with word
+   timings) is saved in a cache in the folder
+   `%LOCALAPPDATA%\Kaikukirjuri\cache`. It is as sensitive as the
+   transcript, and the app deletes it by itself after 30 days. Thanks to the
+   cache, the **Erottele puhujat uudelleen…** (separate speakers again)
+   button assigns the lines to speakers again without transcribing again,
+   for example after you changed the number of speakers. The button is
+   disabled if the recording or the cache is missing. Names you gave to
+   speakers are reset, but your own name in a remote meeting is kept. The
+   previous transcript (including any corrections you made by hand) is kept
+   in the output folder as `… litterointi (ennen erottelua).txt`; it is as
+   sensitive as the transcript, so delete it yourself when you no longer
+   need it.
 6. Review the text: underlined words highlighted in yellow were recognised
    with low confidence. Double-click a line (or press Enter on it) to play
    that part of the recording; **Esc** stops playback.

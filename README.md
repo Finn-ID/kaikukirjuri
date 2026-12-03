@@ -108,8 +108,8 @@ jossa on napit **Näytä** (tuo tekstin näkyviin), **Kopioi leikepöydälle**
 ja **Avaa kansio**.
 
 Otsikkopalkin **Laajenna**-nappi tuo esiin koko käyttöliittymän (otsikko,
-osallistujat, puhujamäärä, tauko, puhujien nimeäminen, valmiin
-äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
+osallistujat, puhujamäärä, tauko, puhujien nimeäminen ja uudelleenerottelu,
+valmiin äänitiedoston litterointi ja asetukset), ja **Yksinkertainen näkymä**
 palauttaa suppean näkymän. Valittu näkymä muistetaan seuraavalla
 käynnistyksellä. Alla olevat ohjeet koskevat laajaa näkymää; yksinkertaisen
 näkymän napit toimivat samoin.
@@ -171,12 +171,21 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    (oletus `%USERPROFILE%\Kaikukirjuri`) nimellä
    `2026-10-20 14-30 litterointi.txt`. Äänite säilyy viereen
    `nauhoitus.wav`-tiedostona, ja sen voi litteroida uudelleen napista
-   **Litteroi tiedosto…**. Viereen tallentuu myös `nauhoitus.whisper.json`,
-   jossa on Whisperin raakatulos: koko litteroinnin teksti sanoineen ja
-   aikoineen. Se on yhtä arkaluonteinen kuin litterointi, joten poista se
-   äänitteen mukana. Sama nappi litteroi myös muualta tuodun
+   **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
    äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan
    muiden puhujina, joten "Minä"-rivejä ei tule.
+   Whisperin raakatulos (koko litteroinnin teksti sanoineen ja aikoineen)
+   tallentuu välimuistiin kansioon `%LOCALAPPDATA%\Kaikukirjuri\cache`.
+   Se on yhtä arkaluonteinen kuin litterointi, ja sovellus poistaa sen
+   itse 30 päivän kuluttua. Välimuistin ansiosta nappi
+   **Erottele puhujat uudelleen…** jakaa puheenvuorot puhujille uudelleen
+   ilman uutta puheentunnistusta, esimerkiksi kun olet muuttanut puhujien
+   määrää. Nappi on pois käytöstä, jos äänite tai välimuisti puuttuu.
+   Puhujille antamasi nimet nollautuvat, mutta oma nimesi etäpalaverissa
+   säilyy. Edellinen litterointi (myös käsin tekemäsi korjaukset) säilyy
+   tallennuskansiossa tiedostona `… litterointi (ennen erottelua).txt`; se
+   on yhtä arkaluonteinen kuin litterointi, joten poista se tarvittaessa
+   itse.
 6. Tarkista teksti: alleviivatut, keltaisella korostetut sanat Whisper
    tunnisti epävarmasti (sanan jonkin osan todennäköisyys alle 0,5).
    Hiiren vieminen korostetun sanan päälle kertoo, mistä on kyse.
