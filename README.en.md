@@ -115,6 +115,9 @@ on the CPU; finally the lines of text are matched to speakers by their
 timestamps. The models' licenses are listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+The GAIK Whisper model fine-tuned for Finnish dialects was evaluated but not
+adopted: [evaluation results](docs/whisper-model-evaluation.md) (in Finnish).
+
 ## Views
 
 The app opens in a **simple view** with only the microphone, audio output

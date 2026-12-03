@@ -114,6 +114,9 @@ Vulkanin kautta) ja puhujantunnistus
 lopuksi tekstin rivit yhdistetään puhujiin aikaleimojen perusteella. Mallien
 lisenssit on lueteltu tiedostossa [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+Suomen murteisiin hienosäädettyä GAIK-mallia arvioitiin, mutta sitä ei otettu
+käyttöön: [arvioinnin tulokset](docs/whisper-model-evaluation.md).
+
 ## Näkymät
 
 Sovellus avautuu **yksinkertaiseen näkymään**, jossa on vain mikrofonin,
