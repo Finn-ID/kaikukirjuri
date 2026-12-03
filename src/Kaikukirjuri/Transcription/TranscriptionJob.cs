@@ -50,17 +50,14 @@ public static class TranscriptionJob
             var micDuration = SpeechDuration(micSpeech);
             var mine = await transcriber.TranscribeAsync(microphone, micSpeech, room ? TranscriptBuilder.Room : TranscriptBuilder.Me, report, ct);
             var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
+            await SaveCacheAsync(wavPath, mine, theirs, status, ct);
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
             var (micSpans, speakerSpans) = await diarization;
 
             status.Report("Litteroi… yhdistetään");
-            mine = TranscriptBuilder.RemoveHallucinations(mine);
-            theirs = TranscriptBuilder.AssignSpeakers(TranscriptBuilder.RemoveHallucinations(theirs), speakerSpans);
-            if (room)
-                mine = TranscriptBuilder.AssignSpeakers(mine, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room);
-            mine = TranscriptBuilder.RemoveEcho(mine, theirs);
+            (mine, theirs) = LabelTracks(mine, theirs, micSpans, speakerSpans, room);
             var merged = TranscriptBuilder.CollapseRepeats(TranscriptBuilder.Merge(mine, theirs));
             var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
 
@@ -70,6 +67,35 @@ public static class TranscriptionJob
         finally
         {
             Queue.Release();
+        }
+    }
+
+    /// <summary>
+    /// Cleans the raw Whisper output of both tracks and names the speakers: removes hallucinated phrases, assigns the
+    /// diarization speakers to the speaker track (and to the microphone track in a room meeting) and drops microphone
+    /// echo of the speakers. Works on cached Whisper output as well, so speaker experiments need no transcription.
+    /// </summary>
+    internal static (List<Utterance> Microphone, List<Utterance> Speakers) LabelTracks(IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, IReadOnlyList<SpeakerSpan> micSpans, IReadOnlyList<SpeakerSpan> speakerSpans, bool room)
+    {
+        var mine = TranscriptBuilder.RemoveHallucinations(microphone);
+        var theirs = TranscriptBuilder.AssignSpeakers(TranscriptBuilder.RemoveHallucinations(speakers), speakerSpans);
+        if (room)
+            mine = TranscriptBuilder.AssignSpeakers(mine, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room);
+        return (TranscriptBuilder.RemoveEcho(mine, theirs), theirs);
+    }
+
+    /// <summary>
+    /// Saves the Whisper output next to the recording; a failure is reported on the status line but does not fail the transcription.
+    /// </summary>
+    private static async Task SaveCacheAsync(string wavPath, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> status, CancellationToken ct)
+    {
+        try
+        {
+            await WhisperCache.SaveAsync(wavPath, mine, theirs, ct);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            status.Report($"Whisper-välimuistia ei tallennettu: {e.Message}");
         }
     }
 

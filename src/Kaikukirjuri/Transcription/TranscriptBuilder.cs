@@ -176,6 +176,23 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
+    /// Start time and speaker name of every speaker line of a finished transcript, in file order.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SpeakerLines("[00:00:05] Minä: Terve") // [(00:00:05, "Minä")]
+    /// </code>
+    /// </example>
+    internal static List<(TimeSpan Start, string Speaker)> SpeakerLines(string transcript)
+    {
+        var lines = new List<(TimeSpan, string)>();
+        foreach (Match match in SpeakerLine().Matches(transcript))
+            if (LineStart(match.Value) is { } start)
+                lines.Add((start, match.Groups["speaker"].Value));
+        return lines;
+    }
+
+    /// <summary>
     /// Siistii pilkuilla erotellun osallistujalistan muotoon "Matti, Liisa"; tyhjä lista antaa null.
     /// </summary>
     /// <example>
