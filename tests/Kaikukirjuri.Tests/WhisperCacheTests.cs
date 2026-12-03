@@ -196,55 +196,131 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public void Cleanup_deletes_caches_and_leftover_temporary_copies_older_than_30_days_and_keeps_newer_files()
+    public void Startup_cleanup_deletes_every_file_in_the_cache_folder_whatever_its_age_or_name()
     {
         var folder = NewFolder();
-        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
-        var oldCache = Touch(folder, "old.whisper.json", now.AddDays(-31));
-        var oldTemporary = Touch(folder, "old.whisper.json.0123abcd.tmp", now.AddDays(-31));
-        var recentCache = Touch(folder, "recent.whisper.json", now.AddDays(-29));
-        var otherFile = Touch(folder, "notes.txt", now.AddDays(-400));
+        var now = DateTime.UtcNow;
+        var recentCache = Touch(folder, "recent.whisper.json", now);
+        var oldCache = Touch(folder, "old.whisper.json", now.AddDays(-400));
+        var temporary = Touch(folder, "old.whisper.json.0123abcd.tmp", now);
+        var otherFile = Touch(folder, "notes.txt", now);
 
-        var deleted = WhisperCache.DeleteExpired(now, folder);
+        var deleted = WhisperCache.DeleteAll(folder);
 
-        Assert.Equal(2, deleted);
-        Assert.False(File.Exists(oldCache));
-        Assert.False(File.Exists(oldTemporary));
-        Assert.True(File.Exists(recentCache));
-        Assert.True(File.Exists(otherFile));
+        Assert.Equal(4, deleted);
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+        Assert.All(new[] { recentCache, oldCache, temporary, otherFile }, file => Assert.False(File.Exists(file)));
     }
 
     [Fact]
-    public void Cleanup_keeps_a_cache_that_is_exactly_30_days_old()
+    public void Startup_cleanup_does_not_touch_subfolders()
     {
         var folder = NewFolder();
-        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
-        var cache = Touch(folder, "edge.whisper.json", now - WhisperCache.MaxAge);
+        var subfolder = Directory.CreateDirectory(Path.Combine(folder, "sub")).FullName;
+        var inner = Touch(subfolder, "inner.whisper.json", DateTime.UtcNow);
+        Touch(folder, "top.whisper.json", DateTime.UtcNow);
 
-        Assert.Equal(0, WhisperCache.DeleteExpired(now, folder));
+        Assert.Equal(1, WhisperCache.DeleteAll(folder));
+        Assert.True(File.Exists(inner));
+    }
+
+    [Fact]
+    public void Startup_cleanup_leaves_the_caches_alone_while_another_instance_is_running()
+    {
+        var folder = NewFolder();
+        var cache = Touch(folder, "other-instance.whisper.json", DateTime.UtcNow);
+
+        Assert.Equal(0, WhisperCache.DeleteLeftovers(() => true, folder));
         Assert.True(File.Exists(cache));
     }
 
     [Fact]
-    public void Cleanup_of_a_missing_folder_does_nothing()
+    public void Startup_cleanup_deletes_the_leftovers_when_no_other_instance_is_running()
     {
-        Assert.Equal(0, WhisperCache.DeleteExpired(DateTime.UtcNow, Path.Combine(NewFolder(), "missing")));
+        var folder = NewFolder();
+        var cache = Touch(folder, "crashed.whisper.json", DateTime.UtcNow);
+
+        Assert.Equal(1, WhisperCache.DeleteLeftovers(() => false, folder));
+        Assert.False(File.Exists(cache));
     }
 
     [Fact]
-    public void Cleanup_skips_a_file_it_cannot_delete_and_still_deletes_the_others()
+    public void Startup_cleanup_of_a_missing_folder_does_nothing()
+    {
+        Assert.Equal(0, WhisperCache.DeleteAll(Path.Combine(NewFolder(), "missing")));
+    }
+
+    [Fact]
+    public void Startup_cleanup_skips_a_file_it_cannot_delete_and_still_deletes_the_others()
     {
         var folder = NewFolder();
-        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
-        var locked = Touch(folder, "a-locked.whisper.json", now.AddDays(-40));
-        var other = Touch(folder, "b-other.whisper.json", now.AddDays(-40));
+        var locked = Touch(folder, "a-locked.whisper.json", DateTime.UtcNow);
+        var other = Touch(folder, "b-other.whisper.json", DateTime.UtcNow);
         using var hold = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
 
-        var deleted = WhisperCache.DeleteExpired(now, folder);
+        var deleted = WhisperCache.DeleteAll(folder);
 
         Assert.Equal(1, deleted);
         Assert.True(File.Exists(locked));
         Assert.False(File.Exists(other));
+    }
+
+    [Fact]
+    public async Task Deleting_the_cache_of_a_closed_transcript_removes_only_that_recordings_cache()
+    {
+        var folder = NewFolder();
+        await SaveEmptyAsync(@"C:\Meetings\shown.wav", folder);
+        await SaveEmptyAsync(@"C:\Meetings\other.wav", folder);
+
+        Assert.True(WhisperCache.Delete(@"C:\Meetings\shown.wav", folder: folder));
+
+        Assert.False(WhisperCache.Exists(@"C:\Meetings\shown.wav", folder));
+        Assert.True(WhisperCache.Exists(@"C:\Meetings\other.wav", folder));
+    }
+
+    [Fact]
+    public async Task A_new_transcript_deletes_the_cache_of_the_one_it_replaces()
+    {
+        var folder = NewFolder();
+        await SaveEmptyAsync(@"C:\Meetings\previous.wav", folder);
+        await SaveEmptyAsync(@"C:\Meetings\new.wav", folder);
+
+        Assert.True(WhisperCache.Delete(@"C:\Meetings\previous.wav", keptAudioPath: @"C:\Meetings\new.wav", folder: folder));
+
+        Assert.False(WhisperCache.Exists(@"C:\Meetings\previous.wav", folder));
+        Assert.True(WhisperCache.Exists(@"C:\Meetings\new.wav", folder));
+    }
+
+    [Fact]
+    public async Task Transcribing_the_shown_recording_again_keeps_the_fresh_cache_however_the_path_is_written()
+    {
+        var folder = NewFolder();
+        await SaveEmptyAsync(@"C:\Meetings\a.wav", folder);
+
+        Assert.False(WhisperCache.Delete(@"C:\Meetings\a.wav", keptAudioPath: @"c:\meetings\.\A.WAV", folder: folder));
+
+        Assert.True(WhisperCache.Exists(@"C:\Meetings\a.wav", folder));
+    }
+
+    [Fact]
+    public void Deleting_when_there_is_no_previous_transcript_or_no_cache_does_nothing()
+    {
+        var folder = NewFolder();
+
+        Assert.False(WhisperCache.Delete(null, keptAudioPath: @"C:\Meetings\new.wav", folder: folder));
+        Assert.False(WhisperCache.Delete(@"C:\Meetings\never-transcribed.wav", folder: folder));
+        Assert.False(WhisperCache.Delete(@"C:\Meetings\x.wav", folder: Path.Combine(folder, "missing")));
+    }
+
+    [Fact]
+    public async Task Deleting_a_cache_that_is_in_use_is_reported_as_not_deleted_instead_of_throwing()
+    {
+        var folder = NewFolder();
+        await SaveEmptyAsync(@"C:\Meetings\a.wav", folder);
+        using var hold = new FileStream(WhisperCache.PathFor(@"C:\Meetings\a.wav", folder), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.False(WhisperCache.Delete(@"C:\Meetings\a.wav", folder: folder));
+        Assert.True(WhisperCache.Exists(@"C:\Meetings\a.wav", folder));
     }
 
     [Fact]
@@ -267,6 +343,9 @@ public class WhisperCacheTests
         Assert.Empty(mine);
         Assert.Equal(["Puhuja 1", "Puhuja 2"], theirs.Select(u => u.Speaker));
     }
+
+    private static Task SaveEmptyAsync(string wav, string folder) =>
+        WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], [], CancellationToken.None, folder);
 
     private static string NewFolder() => Directory.CreateTempSubdirectory().FullName;
 

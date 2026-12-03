@@ -9,7 +9,7 @@ namespace Kaikukirjuri;
 /// Sovelluksen käynnistys; Fluent-teema asetetaan App.xaml:ssa (ThemeMode="System").
 /// Käsittelemätön poikkeus käyttöliittymäsäikeellä näytetään käyttäjälle eikä kaada sovellusta,
 /// jotta käynnissä oleva nauhoitus tai jonossa oleva litterointi ei katoa.
-/// Käynnistyksessä taustalla poistetaan yli 30 päivää vanhat Whisper-välimuistit.
+/// Käynnistyksessä taustalla poistetaan kaatumisen jälkeen jääneet Whisper-välimuistit, ellei toinen Kaikukirjuri-instanssi ole käynnissä.
 /// </summary>
 public partial class App : Application
 {
@@ -17,24 +17,33 @@ public partial class App : Application
     {
         DispatcherUnhandledException += OnUnhandledException;
         base.OnStartup(e);
-        _ = DeleteExpiredCachesAsync();
+        _ = DeleteLeftoverCachesAsync();
     }
 
     /// <summary>
-    /// Deletes the expired Whisper caches on a background thread. The cleanup is housekeeping, so an unexpected
+    /// Deletes the Whisper caches left behind by an earlier run on a background thread, unless another instance of the
+    /// app is running and may still use them. The cleanup is housekeeping, so an unexpected
     /// failure is only written to the trace log and never reaches the user or ends the app.
     /// </summary>
-    private static Task DeleteExpiredCachesAsync() => Task.Run(() =>
+    private static Task DeleteLeftoverCachesAsync() => Task.Run(() =>
     {
         try
         {
-            WhisperCache.DeleteExpired(DateTime.UtcNow);
+            WhisperCache.DeleteLeftovers(AnotherInstanceIsRunning);
         }
         catch (Exception ex)
         {
             Trace.TraceWarning($"The Whisper cache cleanup failed: {ex.GetType().Name}");
         }
     });
+
+    /// <summary>Whether another Kaikukirjuri process (not this one) is running.</summary>
+    private static bool AnotherInstanceIsRunning()
+    {
+        var others = Process.GetProcessesByName("Kaikukirjuri").Where(process => process.Id != Environment.ProcessId).ToList();
+        others.ForEach(process => process.Dispose());
+        return others.Count > 0;
+    }
 
     private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {

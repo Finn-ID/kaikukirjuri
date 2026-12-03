@@ -16,9 +16,10 @@ Finn-ID Oy (https://www.finn-id.fi).
   välimuistitiedostoon kansioon `%LOCALAPPDATA%\Kaikukirjuri\cache`.
   Tiedostossa on myös äänitteen polku. Se on yhtä arkaluonteinen kuin
   litterointi. Sen avulla puhujat voidaan erotella uudelleen ilman uutta
-  puheentunnistusta. Sovellus poistaa välimuistitiedoston itse, kun sen
-  tallentamisesta on kulunut 30 päivää; tarkistus tehdään sovelluksen
-  käynnistyessä.
+  puheentunnistusta. Välimuisti on olemassa vain sen ajan, kun litterointi on
+  auki sovelluksessa: sovellus poistaa sen, kun suljet sovelluksen tai kun uusi
+  litterointi korvaa nykyisen. Jos sovellus kaatuu, jäljelle jääneet
+  välimuistitiedostot poistetaan sovelluksen seuraavassa käynnistyksessä.
 - **Asetukset:** valitut laitteet, kansio, sanasto ja muut asetukset
   tallennetaan koneellesi (`%LOCALAPPDATA%\Kaikukirjuri`). Microsoft Storesta
   asennetussa versiossa Windows tallentaa ne ja välimuistin sovelluksen omaan
@@ -44,7 +45,8 @@ Kerro palaverin osallistujille nauhoituksesta ja käsittele nauhoitteita ja
 litterointeja tietosuojalainsäädännön mukaisesti. Voit poistaa kaikki
 tiedot poistamalla tallennuskansion ja kansion `%LOCALAPPDATA%\Kaikukirjuri`.
 Jos poistat vain yksittäisen äänitteen tai litteroinnin, sen välimuistitiedosto
-poistuu itsestään 30 päivässä; voit poistaa sen aiemmin tyhjentämällä kansion
+poistuu itsestään, kun suljet sovelluksen tai uusi litterointi korvaa sen; voit
+poistaa sen aiemmin tyhjentämällä kansion
 `%LOCALAPPDATA%\Kaikukirjuri\cache` (tiedostojen nimet eivät kerro, mistä
 äänitteestä on kyse). Kun erottelet puhujat uudelleen, edellinen litterointi
 säilyy tallennuskansiossa tiedostona, jonka nimessä on "ennen erottelua";
@@ -74,8 +76,10 @@ Finn-ID Oy (https://www.finn-id.fi).
   the full text of the transcript with word timings, in a cache file in the
   folder `%LOCALAPPDATA%\Kaikukirjuri\cache`. The file also holds the path
   of the recording and is as sensitive as the transcript. It lets the speakers
-  be separated again without transcribing again. The app deletes a cache file
-  by itself 30 days after it was saved; the check runs when the app starts.
+  be separated again without transcribing again. The cache exists only while
+  the transcript is open in the app: the app deletes it when you close the app
+  or when a new transcript replaces the current one. If the app crashes, the
+  leftover cache files are deleted the next time the app starts.
 - **Settings:** selected devices, folder, vocabulary and other settings are
   stored on your computer (`%LOCALAPPDATA%\Kaikukirjuri`). In the version
   installed from the Microsoft Store, Windows keeps them and the cache in the
@@ -99,7 +103,8 @@ Inform meeting participants about the recording and handle recordings and
 transcripts in line with data protection law. You can delete all data by
 deleting the output folder and the `%LOCALAPPDATA%\Kaikukirjuri` folder.
 If you delete only a single recording or transcript, its cache file is
-deleted by itself within 30 days; you can delete it sooner by emptying the
+deleted by itself when you close the app or a new transcript replaces it; you
+can delete it sooner by emptying the
 folder `%LOCALAPPDATA%\Kaikukirjuri\cache` (the file names do not reveal which
 recording they belong to). When you separate the speakers again, the previous
 transcript is kept in the output folder as a file whose name contains

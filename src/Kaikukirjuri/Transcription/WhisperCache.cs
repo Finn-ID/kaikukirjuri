@@ -13,7 +13,7 @@ namespace Kaikukirjuri.Transcription;
 /// both tracks before hallucination removal, speaker assignment and merging, and the meeting mode, so that a reload
 /// labels the tracks exactly as the original run did. Each cache file is named by a hash of the full path of the audio
 /// file, so recordings with the same name stem ("palaveri.mp3", "palaveri.wav") never share one, and the path is also
-/// stored in the file and checked on loading. A cache is deleted 30 days after it was written; see <see cref="DeleteExpired"/>.
+/// stored in the file and checked on loading. A cache lives only while its transcript is open in the app: it is deleted when the transcript is replaced or the app closes (<see cref="Delete"/>), and whatever a crash left behind is deleted at the next start (<see cref="DeleteAll"/>).
 /// </summary>
 /// <example>
 /// <code>
@@ -93,37 +93,62 @@ public static class WhisperCache
     }
 
     /// <summary>
-    /// Deletes the cache files (and leftover temporary copies) in the folder that were last written more than
-    /// <see cref="MaxAge"/> before <paramref name="nowUtc"/>. A file that cannot be deleted (in use, no permission) is
-    /// left for the next start and reported to the trace log without its name, so one stuck file does not keep the
-    /// others from being deleted. A missing folder is not an error.
+    /// Deletes the cache of the audio file, unless it is the cache of <paramref name="keptAudioPath"/> (the recording
+    /// whose transcript stays on screen). Nothing happens when <paramref name="audioPath"/> is null or has no cache. A
+    /// file that cannot be deleted (in use, no permission) is reported to the trace log without its name and left for
+    /// the next start.
     /// </summary>
-    /// <returns>The number of files deleted.</returns>
-    public static int DeleteExpired(DateTime nowUtc, string? folder = null)
+    /// <example>
+    /// <code>
+    /// WhisperCache.Delete(previousWav, keptAudioPath: newWav); // a new transcript replaced the previous one
+    /// WhisperCache.Delete(shownWav);                           // the app is closing
+    /// </code>
+    /// </example>
+    /// <returns>True when a cache file was deleted.</returns>
+    public static bool Delete(string? audioPath, string? keptAudioPath = null, string? folder = null)
     {
-        folder ??= Folder;
-        if (!Directory.Exists(folder))
-            return 0;
-        var deleted = 0;
-        foreach (var file in Directory.EnumerateFiles(folder, "*" + Extension + "*"))
-            if (TryDeleteIfOlderThan(file, nowUtc - MaxAge))
-                deleted++;
-        return deleted;
+        if (audioPath is null || (keptAudioPath is not null && KeyOf(audioPath) == KeyOf(keptAudioPath)))
+            return false;
+        return TryDelete(PathFor(audioPath, folder));
     }
 
-    /// <summary>Deletes the file when it was last written before the limit; false when it is newer or could not be deleted.</summary>
-    private static bool TryDeleteIfOlderThan(string file, DateTime limitUtc)
+    /// <summary>
+    /// Deletes the leftovers of an earlier run at startup with <see cref="DeleteAll"/>, unless another instance of the
+    /// app is running: the cache folder is shared by all instances, and the other one may still need its cache to
+    /// separate speakers again or to move text between speakers.
+    /// </summary>
+    /// <param name="anotherInstanceIsRunning">Tells whether another instance of the app is running right now.</param>
+    /// <returns>The number of files deleted; 0 when another instance is running.</returns>
+    public static int DeleteLeftovers(Func<bool> anotherInstanceIsRunning, string? folder = null) =>
+        anotherInstanceIsRunning() ? 0 : DeleteAll(folder);
+
+    /// <summary>
+    /// Deletes every file in the cache folder, because a cache is only needed while its transcript is open in the app:
+    /// what is left at the next start is a leftover of a crash or of a transcript that was never closed properly,
+    /// including temporary copies of a write that was cut short. Only the folder itself is touched, not subfolders.
+    /// A file that cannot be deleted is left for the next start, so one stuck file does not keep the others from being
+    /// deleted. A missing folder is not an error.
+    /// </summary>
+    /// <returns>The number of files deleted.</returns>
+    public static int DeleteAll(string? folder = null)
+    {
+        folder ??= Folder;
+        return Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(TryDelete) : 0;
+    }
+
+    /// <summary>Deletes the file; false when it does not exist or could not be deleted (the failure is traced without the file name).</summary>
+    private static bool TryDelete(string file)
     {
         try
         {
-            if (File.GetLastWriteTimeUtc(file) >= limitUtc)
+            if (!File.Exists(file))
                 return false;
             File.Delete(file);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Trace.TraceWarning($"An expired Whisper cache file could not be deleted: {e.GetType().Name}");
+            Trace.TraceWarning($"A Whisper cache file could not be deleted: {e.GetType().Name}");
             return false;
         }
     }
@@ -147,9 +172,6 @@ public static class WhisperCache
 
     /// <summary>The utterance of a cached segment under the given neutral speaker label.</summary>
     private static Utterance ToUtterance(CachedSegment segment, string speaker) => new(segment.Start, segment.End, speaker, segment.Text, segment.Words);
-
-    /// <summary>How long a cache file is kept after it was written.</summary>
-    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
 
     private const string Extension = ".whisper.json";
     private const int CurrentVersion = 2;

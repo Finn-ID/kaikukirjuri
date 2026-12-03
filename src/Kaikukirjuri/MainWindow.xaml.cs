@@ -320,6 +320,7 @@ public partial class MainWindow : Window
         }
         transcriptionCancellation?.Cancel();
         StopPlayback();
+        WhisperCache.Delete(transcriptAudioPath);
     }
 
     private async void OnRecordClick(object sender, ExecutedRoutedEventArgs e) => await ToggleRecordingAsync();
@@ -502,6 +503,7 @@ public partial class MainWindow : Window
             var options = CurrentOptions();
             var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, cancellation.Token, fraction, warning));
             StopPlayback();
+            WhisperCache.Delete(transcriptAudioPath, keptAudioPath: wavPath);
             transcriptAudioPath = wavPath;
             microphoneName = null;
             transcriptRevealed = false;
@@ -515,11 +517,13 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            WhisperCache.Delete(wavPath, keptAudioPath: transcriptAudioPath);
             ShowTranscriptionStatus($"Litterointi peruutettu. Äänite on tallessa: {Path.GetFileName(wavPath)}");
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
         }
         catch (Exception ex)
         {
+            WhisperCache.Delete(wavPath, keptAudioPath: transcriptAudioPath);
             ShowTranscriptionStatus($"Litterointi epäonnistui: {ex.Message}. Äänite on tallessa: {Path.GetFileName(wavPath)}");
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Error;
             TaskbarItemInfo.ProgressValue = 1;
@@ -605,7 +609,7 @@ public partial class MainWindow : Window
         transcriptionCancellation is not null ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
         : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
         : !File.Exists(transcriptAudioPath) ? "Äänitettä ei löydy, joten puhujia ei voi erotella uudelleen."
-        : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy (se poistetaan 30 päivän kuluttua), joten puhujia ei voi erotella uudelleen."
+        : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy, joten puhujia ei voi erotella uudelleen."
         : null;
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => transcriptionCancellation?.Cancel();

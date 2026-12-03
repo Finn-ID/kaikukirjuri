@@ -185,7 +185,10 @@ näkymä** returns to the simple view. The chosen view is remembered.
    WAV). Whisper's raw output (the full text of the transcript with word
    timings) is saved in a cache in the folder
    `%LOCALAPPDATA%\Kaikukirjuri\cache`. It is as sensitive as the
-   transcript, and the app deletes it by itself after 30 days. Thanks to the
+   transcript. It exists only while the transcript is open in the app: the app
+   deletes it when you close the app or when a new transcript replaces the
+   current one, and leftovers from a crash are deleted at the next start.
+   Thanks to the
    cache, the **Erottele puhujat uudelleen…** (separate speakers again)
    button assigns the lines to speakers again without transcribing again,
    for example after you changed the number of speakers. The button is
