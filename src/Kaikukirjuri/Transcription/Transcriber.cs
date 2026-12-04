@@ -84,7 +84,11 @@ public sealed class Transcriber : IDisposable
         {
             foreach (var (start, end) in WhisperWindows(samples16k, spanStart, spanEnd))
             {
-                await foreach (var segment in processor.ProcessAsync(Slice(samples16k, start, end), ct))
+                var slice = Slice(samples16k, start, end);
+                var chunk = dtwActive ? PrepareForDtw(slice) : slice;
+                if (chunk is null)
+                    continue;
+                await foreach (var segment in processor.ProcessAsync(chunk, ct))
                 {
                     var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
                     if (HasLetters(text))
@@ -103,20 +107,54 @@ public sealed class Transcriber : IDisposable
     /// stops after the first 30 s window of a call and drops the rest of the audio, so a longer span is cut into pieces
     /// under 30 s, each cut at the quietest point near its end to avoid splitting a word.
     /// </summary>
-    private IEnumerable<(TimeSpan Start, TimeSpan End)> WhisperWindows(float[] samples, TimeSpan start, TimeSpan end)
+    private IEnumerable<(TimeSpan Start, TimeSpan End)> WhisperWindows(float[] samples, TimeSpan start, TimeSpan end) =>
+        dtwActive ? SplitSpan(samples, start, end) : [(start, end)];
+
+    /// <summary>
+    /// Cuts a span longer than <see cref="MaxDtwWindow"/> into pieces of at most that length, each cut at the quietest
+    /// point of the last <see cref="CutSearchLength"/> of its window. The search stops <see cref="MinTailWindow"/> before
+    /// the span end, so the last piece is never shorter than that: whisper.cpp aborts the whole process on a very short
+    /// chunk with DTW on. A span that fits in one window is returned as is.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SplitSpan(samples, TimeSpan.Zero, TimeSpan.FromSeconds(28.14)); // two pieces, the second at least 1 s long
+    /// </code>
+    /// </example>
+    internal static IEnumerable<(TimeSpan Start, TimeSpan End)> SplitSpan(float[] samples, TimeSpan start, TimeSpan end)
     {
-        if (!dtwActive)
-        {
-            yield return (start, end);
-            yield break;
-        }
         while (end - start > MaxDtwWindow)
         {
-            var cut = QuietestPoint(samples, start + MaxDtwWindow - CutSearchLength, start + MaxDtwWindow);
+            var limit = Min(start + MaxDtwWindow, end - MinTailWindow);
+            var cut = QuietestPoint(samples, limit - CutSearchLength, limit);
             yield return (start, cut);
             start = cut;
         }
         yield return (start, end);
+    }
+
+    /// <summary>
+    /// Makes a chunk safe for decoding with DTW timestamps: whisper.cpp aborts the whole process on a chunk too short
+    /// for the DTW median filter. A chunk under <see cref="MinDecodableChunkSamples"/> holds almost no speech and is
+    /// dropped (null), because padding a near-silent sliver invites hallucinated text and the exact length at which
+    /// whisper.cpp skips it by itself is fuzzy. A chunk under <see cref="MinDtwChunkSamples"/> gets silence appended,
+    /// so the timestamps stay relative to the chunk start.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PrepareForDtw(new float[2400]).Length // 4000: 0.15 s becomes 0.25 s
+    /// PrepareForDtw(new float[1000])        // null: under 0.1 s
+    /// </code>
+    /// </example>
+    internal static float[]? PrepareForDtw(float[] chunk)
+    {
+        if (chunk.Length < MinDecodableChunkSamples)
+            return null;
+        if (chunk.Length >= MinDtwChunkSamples)
+            return chunk;
+        var padded = new float[MinDtwChunkSamples];
+        chunk.CopyTo(padded, 0);
+        return padded;
     }
 
     /// <summary>
@@ -209,6 +247,10 @@ public sealed class Transcriber : IDisposable
     private const int SampleRate = 16000;
     private static readonly TimeSpan MaxDtwWindow = TimeSpan.FromSeconds(28);
     private static readonly TimeSpan CutSearchLength = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan MinTailWindow = TimeSpan.FromSeconds(1);
+    // whisper.cpp aborts on a chunk under about 0.17 s with DTW (filter_width < a->ne[2]); 0.25 s leaves margin.
+    private const int MinDtwChunkSamples = SampleRate / 4;
+    private const int MinDecodableChunkSamples = SampleRate / 10;
     private static readonly Dictionary<string, WhisperAlignmentHeadsPreset> DtwPresets = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ggml-large-v3-turbo.bin"] = WhisperAlignmentHeadsPreset.LargeV3Turbo,

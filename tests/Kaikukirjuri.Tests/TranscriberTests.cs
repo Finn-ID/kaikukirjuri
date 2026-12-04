@@ -100,4 +100,74 @@ public class TranscriberTests(ITestOutputHelper output)
 
         Assert.InRange(cut.TotalSeconds, 26.0, 26.3);
     }
+
+    [Fact]
+    public void SplitSpan_leaves_no_tiny_remainder_when_the_quietest_point_is_near_the_window_end()
+    {
+        var samples = TestAudio.Tone(30, 16000);
+        Array.Clear(samples, (int)(27.9 * 16000), (int)(0.3 * 16000));
+
+        var pieces = Transcriber.SplitSpan(samples, TimeSpan.Zero, TimeSpan.FromSeconds(28.14)).ToList();
+
+        Assert.Equal(2, pieces.Count);
+        Assert.All(pieces, p => Assert.True(p.End - p.Start >= TimeSpan.FromSeconds(1)));
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(28)]
+    public void SplitSpan_keeps_a_span_that_fits_in_one_window_whole(double seconds)
+    {
+        var end = TimeSpan.FromSeconds(seconds);
+
+        Assert.Equal([(TimeSpan.Zero, end)], Transcriber.SplitSpan(TestAudio.Tone(30, 16000), TimeSpan.Zero, end));
+    }
+
+    [Theory]
+    [InlineData(28.001)]
+    [InlineData(28.14)]
+    [InlineData(29)]
+    [InlineData(40)]
+    [InlineData(56)]
+    [InlineData(56.5)]
+    [InlineData(84)]
+    public void SplitSpan_pieces_are_contiguous_between_one_and_twenty_eight_seconds(double seconds)
+    {
+        var start = TimeSpan.FromSeconds(3);
+        var end = start + TimeSpan.FromSeconds(seconds);
+        var samples = TestAudio.Tone(90, 16000);
+
+        var pieces = Transcriber.SplitSpan(samples, start, end).ToList();
+
+        Assert.Equal(start, pieces[0].Start);
+        Assert.Equal(end, pieces[^1].End);
+        Assert.Equal(pieces.Select(p => p.End), pieces.Skip(1).Select(p => p.Start).Append(end));
+        Assert.All(pieces, p => Assert.InRange((p.End - p.Start).TotalSeconds, 1, 28));
+    }
+
+    [Theory]
+    [InlineData(0.165, 0.25)]
+    [InlineData(0.1, 0.25)]
+    [InlineData(0.2499, 0.25)]
+    [InlineData(0.25, 0.25)]
+    [InlineData(3, 3)]
+    public void PrepareForDtw_pads_chunks_the_DTW_cannot_handle_and_leaves_the_rest(double seconds, double expectedSeconds)
+    {
+        var chunk = Enumerable.Repeat(0.5f, (int)(seconds * 16000)).ToArray();
+
+        var result = Transcriber.PrepareForDtw(chunk)!;
+
+        Assert.Equal((int)(expectedSeconds * 16000), result.Length);
+        Assert.Equal(chunk, result.Take(chunk.Length));
+        Assert.All(result.Skip(chunk.Length), s => Assert.Equal(0f, s));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    [InlineData(1599)]
+    public void PrepareForDtw_drops_chunks_under_a_tenth_of_a_second(int samples)
+    {
+        Assert.Null(Transcriber.PrepareForDtw(new float[samples]));
+    }
 }
