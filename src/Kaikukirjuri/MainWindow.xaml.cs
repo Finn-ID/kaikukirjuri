@@ -84,45 +84,39 @@ public partial class MainWindow : Window
         await EnsureModelsAsync();
     }
 
+    /// <summary>
+    /// Asks before something is cut short, and saves a running recording. What is running is looked at again after the
+    /// answer, because a scheduled recording can start or end while the question is open.
+    /// </summary>
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (!saving && !MayClose())
+        {
+            e.Cancel = true;
+            return;
+        }
         if (saving)
         {
             e.Cancel = true;
             ShowStatus("Äänitettä tallennetaan, sulje ikkuna hetken kuluttua.");
             return;
         }
-        if (recorder is not null)
-        {
-            var answer = MessageBox.Show(this,
-                "Nauhoitus on käynnissä. Pysäytetäänkö nauhoitus ja suljetaanko sovellus?\n\nÄänite tallennetaan, mutta se litteroidaan vasta, kun avaat sen myöhemmin napista Litteroi tiedosto…",
-                "Kaikukirjuri", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer != MessageBoxResult.Yes)
-            {
-                e.Cancel = true;
-                return;
-            }
-            // Ikkuna on sulkeutumassa, joten tallennus saa estää UI-säikeen: taustatehtävä katkeaisi sovelluksen sulkeutuessa.
-            FinishRecording(SaveRecording(recorder, TitleBox.Text));
-        }
-        else if (scheduledStart is not null && MessageBox.Show(this,
-                     "Nauhoitus on ajastettu, mutta se ei käynnisty, jos sovellus suljetaan. Suljetaanko silti?",
-                     "Kaikukirjuri", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-        {
-            e.Cancel = true;
-            return;
-        }
-        else if (activeRuns.Any && MessageBox.Show(this,
-                     "Litterointi on kesken ja keskeytyy, jos sovellus suljetaan. Suljetaanko silti?",
-                     "Kaikukirjuri", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-        {
-            e.Cancel = true;
-            return;
-        }
+        // Saving may block the UI thread here, because a background task would be cut off when the app ends.
+        if (recorder is not null) FinishRecording(SaveRecording(recorder, TitleBox.Text));
         activeRuns.CancelAll();
         StopPlayback();
         WhisperCache.Delete(transcriptAudioPath);
     }
+
+    /// <summary>Asks about everything that closing would cut short, one question at a time.</summary>
+    private bool MayClose() =>
+        (recorder is null || Confirm("Nauhoitus on käynnissä. Pysäytetäänkö nauhoitus ja suljetaanko sovellus?\n\nÄänite tallennetaan, mutta se litteroidaan vasta, kun avaat sen myöhemmin napista Litteroi tiedosto…"))
+        && (scheduledStart is null || Confirm("Nauhoitus on ajastettu, mutta se ei käynnisty, jos sovellus suljetaan. Suljetaanko silti?"))
+        && (!activeRuns.Any || Confirm("Litterointi tai puhujien erottelu on kesken ja keskeytyy, jos sovellus suljetaan. Suljetaanko silti?"));
+
+    /// <summary>Whether the user answers yes to the question.</summary>
+    private bool Confirm(string question) =>
+        MessageBox.Show(this, question, "Kaikukirjuri", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
     private void ShowTranscriptionStatus(string message)
     {
