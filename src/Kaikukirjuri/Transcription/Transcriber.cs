@@ -78,11 +78,12 @@ public sealed class Transcriber : IDisposable
         await using var processor = builder.Build();
         var utterances = new List<Utterance>();
         var done = TimeSpan.Zero;
-        foreach (var (spanStart, spanEnd) in speechSpans)
+        foreach (var group in PackSpans(speechSpans))
         {
-            foreach (var (start, end) in WhisperWindows(samples16k, spanStart, spanEnd))
+            foreach (var (start, end) in WhisperWindows(samples16k, group[0].Start, group[^1].End))
             {
                 var slice = Slice(samples16k, start, end);
+                SilenceGaps(slice, start, group);
                 var chunk = dtwActive ? PrepareForDtw(slice) : slice;
                 if (chunk is null)
                     continue;
@@ -91,14 +92,55 @@ public sealed class Transcriber : IDisposable
                     var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
                     if (HasLetters(text))
                         utterances.Add(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)));
-                    speechProcessed?.Invoke(done + (start - spanStart) + Min(segment.End, end - start));
+                    speechProcessed?.Invoke(done + SpeechUntil(group, start + Min(segment.End, end - start)));
                 }
             }
-            done += spanEnd - spanStart;
+            done += SpeechUntil(group, group[^1].End);
             speechProcessed?.Invoke(done);
         }
         return utterances;
     }
+
+    /// <summary>
+    /// Groups neighbouring speech spans that fit together in one <see cref="MaxDtwWindow"/>. A Whisper call costs about
+    /// the same for 2 s and 14 s of audio, because it always processes a full 30 s window, so a meeting with many short
+    /// turns needs far fewer calls this way. A span longer than the window stays alone.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PackSpans([(0 s, 3 s), (5 s, 9 s), (40 s, 50 s)]) // [(0, 3), (5, 9)] and [(40, 50)]
+    /// </code>
+    /// </example>
+    internal static List<List<(TimeSpan Start, TimeSpan End)>> PackSpans(IReadOnlyList<(TimeSpan Start, TimeSpan End)> spans)
+    {
+        var groups = new List<List<(TimeSpan Start, TimeSpan End)>>();
+        foreach (var span in spans)
+        {
+            if (groups.Count > 0 && span.End - groups[^1][0].Start <= MaxDtwWindow)
+                groups[^1].Add(span);
+            else
+                groups.Add([span]);
+        }
+        return groups;
+    }
+
+    /// <summary>
+    /// Silences the parts of a group's audio that are between its spans, so that the noise and the quiet echo that
+    /// speech detection left out do not reach Whisper. <paramref name="audio"/> begins at <paramref name="start"/> of the track.
+    /// </summary>
+    internal static void SilenceGaps(float[] audio, TimeSpan start, IReadOnlyList<(TimeSpan Start, TimeSpan End)> group)
+    {
+        for (var i = 1; i < group.Count; i++)
+        {
+            var from = (int)((group[i - 1].End - start).TotalSeconds * SampleRate);
+            var to = (int)((group[i].Start - start).TotalSeconds * SampleRate);
+            audio.AsSpan(from..to).Clear();
+        }
+    }
+
+    /// <summary>How much of the group's speech, gaps left out, comes before the given point of the track.</summary>
+    private static TimeSpan SpeechUntil(List<(TimeSpan Start, TimeSpan End)> group, TimeSpan point) =>
+        group.Aggregate(TimeSpan.Zero, (sum, span) => sum + Max(TimeSpan.Zero, Min(point, span.End) - span.Start));
 
     /// <summary>
     /// The pieces of a speech span to give Whisper one call each. Normally the whole span. With DTW timestamps whisper.cpp

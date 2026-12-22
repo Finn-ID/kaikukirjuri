@@ -169,4 +169,26 @@ public class TranscriberTests(ITestOutputHelper output)
     {
         Assert.Null(Transcriber.PrepareForDtw(new float[samples]));
     }
+
+    [Fact]
+    public void PackSpans_joins_neighbours_that_fit_in_one_window_and_keeps_the_rest_apart()
+    {
+        var groups = Transcriber.PackSpans([Span(0, 3), Span(5, 9), Span(20, 28), Span(29.5, 31), Span(33, 80), Span(82, 83)]);
+
+        Assert.Equal([[Span(0, 3), Span(5, 9), Span(20, 28)], [Span(29.5, 31)], [Span(33, 80)], [Span(82, 83)]], groups);
+    }
+
+    [Fact]
+    public void SilenceGaps_mutes_only_what_is_between_the_spans()
+    {
+        var audio = Enumerable.Repeat(0.5f, 10 * 16000).ToArray();
+
+        Transcriber.SilenceGaps(audio, TimeSpan.FromSeconds(100), [Span(100, 103), Span(105, 110)]);
+
+        Assert.All(audio[..(3 * 16000)], s => Assert.Equal(0.5f, s));
+        Assert.All(audio[(3 * 16000)..(5 * 16000)], s => Assert.Equal(0f, s));
+        Assert.All(audio[(5 * 16000)..], s => Assert.Equal(0.5f, s));
+    }
+
+    private static (TimeSpan Start, TimeSpan End) Span(double start, double end) => (TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end));
 }
