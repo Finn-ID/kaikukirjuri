@@ -46,9 +46,13 @@ public static class ModelStore
     internal static string CurrentOrEarlier(string current, string earlier) =>
         File.Exists(current) || !File.Exists(earlier) ? current : earlier;
 
-    /// <summary>Lataa katalogin Whisper-mallin, jos se puuttuu, ja palauttaa sen polun.</summary>
+    /// <summary>
+    /// Downloads a speech model of the menu if it is missing, and returns the path to use. For the default model the file of
+    /// an earlier app version is enough: the download at start fetches the current one, and a second download would fail.
+    /// </summary>
     public static async Task<string> EnsureWhisperModelAsync(WhisperModel model, IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
+        if (model == WhisperModels[0] && File.Exists(WhisperPath)) return WhisperPath;
         Directory.CreateDirectory(Folder);
         using var http = new HttpClient();
         await DownloadIfMissingAsync(http, FileOf(model), progress, ct);
