@@ -81,11 +81,11 @@ checked on an installed copy with
 
 How long transcription takes depends above all on the graphics card, because
 almost all of the time goes to Whisper speech recognition, which runs on the
-GPU. Speaker separation runs on the CPU at the same time and takes less than
-a minute for a one-hour meeting.
+GPU. Speaker separation runs on the CPU at the same time and takes only a
+few minutes for a one-hour meeting.
 
 - Reference machine: AMD Ryzen 9 PRO 8945HS with its integrated Radeon 780M
-  graphics. A one-hour meeting is transcribed in about 10–12 minutes.
+  graphics. A one-hour meeting is transcribed in about 12–13 minutes.
 - A dedicated graphics card is typically several times faster than an
   integrated one, so transcription gets correspondingly shorter. Speed has
   not been measured on other hardware.
@@ -181,7 +181,7 @@ näkymä** returns to the simple view. The chosen view is remembered.
    in a remote meeting), the status bar warns about it. The computer does
    not go to sleep while recording.
 4. Press stop. Transcription runs in the background; a one-hour meeting
-   takes about 10–12 minutes on the reference machine and less with a more
+   takes about 12–13 minutes on the reference machine and less with a more
    powerful GPU (see [Speed](#speed)). The status bar and taskbar icon show progress, and
    the taskbar button flashes when the transcription is ready.
 5. The text is shown in the app and saved to the output folder (default

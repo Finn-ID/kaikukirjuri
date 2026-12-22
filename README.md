@@ -79,10 +79,10 @@ tarkistaa asennetusta sovelluksesta komennolla
 Litteroinnin kesto riippuu ennen kaikkea näytönohjaimesta, koska lähes koko
 ajan vie Whisper-puheentunnistus, joka ajetaan näytönohjaimella.
 Puhujantunnistus ajetaan prosessorilla samaan aikaan, ja se vie tunnin
-palaverista vain alle minuutin.
+palaverista vain muutaman minuutin.
 
 - Vertailukone: AMD Ryzen 9 PRO 8945HS ja sen integroitu Radeon 780M
-  -näytönohjain. Tunnin palaveri litteroituu noin 10–12 minuutissa.
+  -näytönohjain. Tunnin palaveri litteroituu noin 12–13 minuutissa.
 - Erillinen näytönohjain on tyypillisesti moninkertaisesti integroitua
   nopeampi, joten litterointi lyhenee vastaavasti. Muilla laitteilla
   nopeutta ei ole mitattu.
@@ -189,7 +189,7 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    kaiuttimet minuutin), tilarivi huomauttaa siitä. Kone ei mene
    lepotilaan nauhoituksen aikana.
 4. Paina **Pysäytä**. Litterointi valmistuu taustalla; tunnin palaveri vie
-   vertailukoneella noin 10–12 minuuttia ja tehokkaammalla näytönohjaimella
+   vertailukoneella noin 12–13 minuuttia ja tehokkaammalla näytönohjaimella
    vähemmän (katso [Nopeus](#nopeus)).
    Tilarivi ja tehtäväpalkin kuvake näyttävät puhe tekstiksi -vaiheen
    edistymisen ja arvion sen kestosta; sen jälkeen voi vielä kestää
