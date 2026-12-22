@@ -1,7 +1,8 @@
 """Laskee sanavirheprosentin (WER) litteroinnille ihmisen tekemää tekstivastinetta vasten.
 
 Käyttö: python wer.py <tekstivastine.txt> <litterointi.txt> [<litterointi2.txt> ...]
-Tekstivastineesta poistetaan puhujarivit ja molemmista välimerkit ja isot kirjaimet.
+Tekstivastineesta poistetaan puhujarivit, litteroinnista otsikko, aikaleimat ja puhujanimet, ja molemmista
+välimerkit ja isot kirjaimet.
 """
 import re
 import sys
@@ -9,8 +10,10 @@ import sys
 
 def main():
     reference = normalize(strip_speaker_lines(read(sys.argv[1])))
+    if not reference:
+        sys.exit("The reference has no words after its first line, which is taken as a heading.")
     for path in sys.argv[2:]:
-        hypothesis = normalize(strip_timestamps(read(path)))
+        hypothesis = normalize(speech_of(read(path)))
         errors, counts = word_error_rate(reference, hypothesis)
         print(f"{path}: WER {errors / len(reference) * 100:.1f} % "
               f"(viitteessä {len(reference)} sanaa, tulosteessa {len(hypothesis)}; "
@@ -18,7 +21,7 @@ def main():
 
 
 def read(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -28,8 +31,14 @@ def strip_speaker_lines(text):
     return "\n".join(kept)
 
 
-def strip_timestamps(text):
-    return re.sub(r"^\[\d\d:\d\d - \d\d:\d\d\]\s*", "", text, flags=re.M)
+def speech_of(transcript):
+    """The spoken words of an app transcript, without its heading and the "[hh:mm:ss] Name:" labels.
+
+    A text without such labels is returned as it is.
+    """
+    label = re.compile(r"^\[\d\d:\d\d:\d\d\] [^:\n]+:", flags=re.M)
+    first = label.search(transcript)
+    return label.sub("", transcript[first.start():]) if first else transcript
 
 
 def normalize(text):
