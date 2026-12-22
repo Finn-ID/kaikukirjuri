@@ -17,7 +17,7 @@ public class WhisperCacheTests
             new Utterance(TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(9), "Muut", "Jatketaan."),
         };
 
-        await WhisperCache.SaveAsync(wav, MeetingMode.Remote, microphone, speakers, CancellationToken.None, folder);
+        WhisperCache.Save(wav, MeetingMode.Remote, microphone, speakers, CancellationToken.None, folder);
         var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None, folder);
 
         Assert.Contains("ääni on selkeä", await File.ReadAllTextAsync(WhisperCache.PathFor(wav, folder)));
@@ -37,7 +37,7 @@ public class WhisperCacheTests
         var microphone = new[] { new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), microphoneLabel, "Minä puhun.") };
         var speakers = new[] { new Utterance(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3), "Muut", "Muut puhuvat.") };
 
-        await WhisperCache.SaveAsync(wav, mode, microphone, speakers, CancellationToken.None, folder);
+        WhisperCache.Save(wav, mode, microphone, speakers, CancellationToken.None, folder);
         var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None, folder);
 
         Assert.Equal(mode, cached!.Mode);
@@ -74,8 +74,8 @@ public class WhisperCacheTests
     public async Task Same_stem_recordings_keep_separate_caches()
     {
         var folder = NewFolder();
-        await WhisperCache.SaveAsync(@"C:\M\palaveri.mp3", MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Mp3.")], CancellationToken.None, folder);
-        await WhisperCache.SaveAsync(@"C:\M\palaveri.wav", MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Wav.")], CancellationToken.None, folder);
+        WhisperCache.Save(@"C:\M\palaveri.mp3", MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Mp3.")], CancellationToken.None, folder);
+        WhisperCache.Save(@"C:\M\palaveri.wav", MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Wav.")], CancellationToken.None, folder);
 
         Assert.Equal("Mp3.", (await WhisperCache.LoadAsync(@"C:\M\palaveri.mp3", CancellationToken.None, folder))!.Speakers.Single().Text);
         Assert.Equal("Wav.", (await WhisperCache.LoadAsync(@"C:\M\palaveri.wav", CancellationToken.None, folder))!.Speakers.Single().Text);
@@ -86,7 +86,7 @@ public class WhisperCacheTests
     {
         var folder = NewFolder();
         var utterances = new[] { new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Terve.") };
-        await WhisperCache.SaveAsync(@"C:\Meetings\Salainen\a.wav", MeetingMode.Remote, [], utterances, CancellationToken.None, folder);
+        WhisperCache.Save(@"C:\Meetings\Salainen\a.wav", MeetingMode.Remote, [], utterances, CancellationToken.None, folder);
         File.Copy(WhisperCache.PathFor(@"C:\Meetings\Salainen\a.wav", folder), WhisperCache.PathFor(@"C:\Meetings\b.wav", folder));
 
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => WhisperCache.LoadAsync(@"C:\Meetings\b.wav", CancellationToken.None, folder));
@@ -99,7 +99,7 @@ public class WhisperCacheTests
     public async Task The_source_path_is_stored_in_the_file_and_a_different_spelling_of_it_loads()
     {
         var folder = NewFolder();
-        await WhisperCache.SaveAsync(@"C:\Meetings\a.wav", MeetingMode.Remote, [], [], CancellationToken.None, folder);
+        WhisperCache.Save(@"C:\Meetings\a.wav", MeetingMode.Remote, [], [], CancellationToken.None, folder);
 
         using var file = JsonDocument.Parse(await File.ReadAllTextAsync(WhisperCache.PathFor(@"C:\Meetings\a.wav", folder)));
 
@@ -115,7 +115,7 @@ public class WhisperCacheTests
         var words = new TimedWord[] { new(TimeSpan.FromSeconds(1.2), TimeSpan.FromSeconds(1.5), "Terve,"), new(TimeSpan.FromSeconds(1.6), TimeSpan.FromSeconds(2), "kuuluuko?") };
         var speakers = new[] { new Utterance(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.5), "Muut", "Terve, kuuluuko?", words) };
 
-        await WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], speakers, CancellationToken.None, folder);
+        WhisperCache.Save(wav, MeetingMode.Remote, [], speakers, CancellationToken.None, folder);
         var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None, folder);
 
         Assert.Equal(words, cached!.Speakers.Single().Words);
@@ -157,14 +157,14 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task A_failed_save_leaves_no_temporary_copy_of_the_transcript_behind()
+    public void A_failed_save_leaves_no_temporary_copy_of_the_transcript_behind()
     {
         var folder = NewFolder();
         var wav = @"C:\Meetings\x.wav";
         Directory.CreateDirectory(WhisperCache.PathFor(wav, folder));
         var speakers = new[] { new Utterance(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "Muut", "Terve.") };
 
-        var error = await Record.ExceptionAsync(() => WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], speakers, CancellationToken.None, folder));
+        var error = Record.Exception(() => WhisperCache.Save(wav, MeetingMode.Remote, [], speakers, CancellationToken.None, folder));
 
         Assert.True(error is IOException or UnauthorizedAccessException, $"unexpected: {error}");
 
@@ -176,8 +176,8 @@ public class WhisperCacheTests
     {
         var folder = NewFolder();
         var wav = @"C:\Meetings\x.wav";
-        await WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Ensimmäinen.")], CancellationToken.None, folder);
-        await WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Toinen.")], CancellationToken.None, folder);
+        WhisperCache.Save(wav, MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Ensimmäinen.")], CancellationToken.None, folder);
+        WhisperCache.Save(wav, MeetingMode.Remote, [], [new Utterance(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Muut", "Toinen.")], CancellationToken.None, folder);
 
         var cached = await WhisperCache.LoadAsync(wav, CancellationToken.None, folder);
 
@@ -186,11 +186,11 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task Saving_creates_the_cache_folder_when_it_is_missing()
+    public void Saving_creates_the_cache_folder_when_it_is_missing()
     {
         var folder = Path.Combine(NewFolder(), "cache");
 
-        await WhisperCache.SaveAsync(@"C:\Meetings\x.wav", MeetingMode.Remote, [], [], CancellationToken.None, folder);
+        WhisperCache.Save(@"C:\Meetings\x.wav", MeetingMode.Remote, [], [], CancellationToken.None, folder);
 
         Assert.True(WhisperCache.Exists(@"C:\Meetings\x.wav", folder));
     }
@@ -266,11 +266,11 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task Deleting_the_cache_of_a_closed_transcript_removes_only_that_recordings_cache()
+    public void Deleting_the_cache_of_a_closed_transcript_removes_only_that_recordings_cache()
     {
         var folder = NewFolder();
-        await SaveEmptyAsync(@"C:\Meetings\shown.wav", folder);
-        await SaveEmptyAsync(@"C:\Meetings\other.wav", folder);
+        SaveEmpty(@"C:\Meetings\shown.wav", folder);
+        SaveEmpty(@"C:\Meetings\other.wav", folder);
 
         Assert.True(WhisperCache.Delete(@"C:\Meetings\shown.wav", folder: folder));
 
@@ -279,11 +279,11 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task A_new_transcript_deletes_the_cache_of_the_one_it_replaces()
+    public void A_new_transcript_deletes_the_cache_of_the_one_it_replaces()
     {
         var folder = NewFolder();
-        await SaveEmptyAsync(@"C:\Meetings\previous.wav", folder);
-        await SaveEmptyAsync(@"C:\Meetings\new.wav", folder);
+        SaveEmpty(@"C:\Meetings\previous.wav", folder);
+        SaveEmpty(@"C:\Meetings\new.wav", folder);
 
         Assert.True(WhisperCache.Delete(@"C:\Meetings\previous.wav", keptAudioPath: @"C:\Meetings\new.wav", folder: folder));
 
@@ -292,10 +292,10 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task Transcribing_the_shown_recording_again_keeps_the_fresh_cache_however_the_path_is_written()
+    public void Transcribing_the_shown_recording_again_keeps_the_fresh_cache_however_the_path_is_written()
     {
         var folder = NewFolder();
-        await SaveEmptyAsync(@"C:\Meetings\a.wav", folder);
+        SaveEmpty(@"C:\Meetings\a.wav", folder);
 
         Assert.False(WhisperCache.Delete(@"C:\Meetings\a.wav", keptAudioPath: @"c:\meetings\.\A.WAV", folder: folder));
 
@@ -313,10 +313,10 @@ public class WhisperCacheTests
     }
 
     [Fact]
-    public async Task Deleting_a_cache_that_is_in_use_is_reported_as_not_deleted_instead_of_throwing()
+    public void Deleting_a_cache_that_is_in_use_is_reported_as_not_deleted_instead_of_throwing()
     {
         var folder = NewFolder();
-        await SaveEmptyAsync(@"C:\Meetings\a.wav", folder);
+        SaveEmpty(@"C:\Meetings\a.wav", folder);
         using var hold = new FileStream(WhisperCache.PathFor(@"C:\Meetings\a.wav", folder), FileMode.Open, FileAccess.Read, FileShare.None);
 
         Assert.False(WhisperCache.Delete(@"C:\Meetings\a.wav", folder: folder));
@@ -344,8 +344,8 @@ public class WhisperCacheTests
         Assert.Equal(["Puhuja 1", "Puhuja 2"], theirs.Select(u => u.Speaker));
     }
 
-    private static Task SaveEmptyAsync(string wav, string folder) =>
-        WhisperCache.SaveAsync(wav, MeetingMode.Remote, [], [], CancellationToken.None, folder);
+    private static void SaveEmpty(string wav, string folder) =>
+        WhisperCache.Save(wav, MeetingMode.Remote, [], [], CancellationToken.None, folder);
 
     private static string NewFolder() => Directory.CreateTempSubdirectory().FullName;
 

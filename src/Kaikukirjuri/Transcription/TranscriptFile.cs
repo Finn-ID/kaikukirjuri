@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 
 namespace Kaikukirjuri.Transcription;
 
@@ -28,23 +27,9 @@ public static class TranscriptFile
     /// <exception cref="UnauthorizedAccessException">The file is read-only or the folder is protected.</exception>
     public static string? Write(string path, string text, string expected)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllText(temporary, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            if (!File.Exists(path))
-            {
-                File.Move(temporary, path);
-                return null;
-            }
-            var backup = File.ReadAllText(path) == UncertainWords.Clean(expected) ? null : BackupPath(path);
-            File.Replace(temporary, path, backup);
-            return backup;
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        var backup = File.Exists(path) && File.ReadAllText(path) != UncertainWords.Clean(expected) ? BackupPath(path) : null;
+        AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom, backup);
+        return backup;
     }
 
     /// <summary>

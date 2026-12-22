@@ -41,7 +41,7 @@ public static class TranscriptionJob
             var (microphone, speakers) = ReadAudio(wavPath);
             var duration = TimeSpan.FromSeconds((double)speakers.Length / SampleRate);
             if (duration < MinimumDuration)
-                return await WriteAsync(wavPath, options.OutputFolder, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, ct);
+                return Write(wavPath, options.OutputFolder, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, ct);
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
@@ -57,7 +57,7 @@ public static class TranscriptionJob
             var micDuration = SpeechDuration(micSpeech);
             var mine = await transcriber.TranscribeAsync(microphone, micSpeech, TranscriptBuilder.MicrophoneLabel(options.Mode), report, ct);
             var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
-            await SaveCacheAsync(wavPath, options.Mode, mine, theirs, warnings, ct);
+            SaveCache(wavPath, options.Mode, mine, theirs, warnings, ct);
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
@@ -68,7 +68,7 @@ public static class TranscriptionJob
             var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
 
             status.Report("Litteroi… tallennetaan");
-            return await WriteAsync(wavPath, options.OutputFolder, text, ct);
+            return Write(wavPath, options.OutputFolder, text, ct);
         }
         finally
         {
@@ -119,7 +119,8 @@ public static class TranscriptionJob
 
         status.Report("Erotellaan puhujia uudelleen… tallennetaan");
         var text = RebuildTranscript(previousText, cached, micSpans, speakerSpans, room, microphoneName);
-        await ReplaceTextAsync(transcriptPath, text, ct);
+        ct.ThrowIfCancellationRequested();
+        AtomicFile.Write(transcriptPath, UncertainWords.Clean(text), AtomicFile.Utf8WithBom, TranscriptFile.BackupPath(transcriptPath));
         return text;
     }
 
@@ -160,11 +161,11 @@ public static class TranscriptionJob
     /// <summary>
     /// Saves the Whisper output next to the recording; a failure is reported as a warning but does not fail the transcription.
     /// </summary>
-    private static async Task SaveCacheAsync(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> warnings, CancellationToken ct)
+    private static void SaveCache(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> warnings, CancellationToken ct)
     {
         try
         {
-            await WhisperCache.SaveAsync(wavPath, mode, mine, theirs, ct);
+            WhisperCache.Save(wavPath, mode, mine, theirs, ct);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -212,39 +213,13 @@ public static class TranscriptionJob
         };
     }
 
-    private static async Task<(string Text, string Path)> WriteAsync(string wavPath, string outputFolder, string text, CancellationToken ct)
+    private static (string Text, string Path) Write(string wavPath, string outputFolder, string text, CancellationToken ct)
     {
         Directory.CreateDirectory(outputFolder);
         var path = OutputFiles.NextFreePath(outputFolder, TextFileName(wavPath));
-        await WriteTextAsync(path, text, ct);
+        ct.ThrowIfCancellationRequested();
+        AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom);
         return (text, path);
-    }
-
-    /// <summary>Writes the transcript to the file as UTF-8 with a byte order mark and without the uncertain-word marks, replacing an existing file.</summary>
-    private static Task WriteTextAsync(string path, string text, CancellationToken ct) =>
-        File.WriteAllTextAsync(path, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
-
-    /// <summary>
-    /// Replaces the transcript file in one step: the new text is written to a temporary file first, then swapped in, and
-    /// the old file stays next to it as "… litterointi (ennen erottelua).txt" (or "(2)" and so on, so an earlier
-    /// backup is never overwritten). A cancelled or failed write leaves the old file untouched. A transcript file that
-    /// has been deleted is simply written again.
-    /// </summary>
-    private static async Task ReplaceTextAsync(string path, string text, CancellationToken ct)
-    {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await WriteTextAsync(temporary, text, ct);
-            if (File.Exists(path))
-                File.Replace(temporary, path, TranscriptFile.BackupPath(path));
-            else
-                File.Move(temporary, path);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
     }
 
     /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; muu nimi saa päätteen " litterointi".</summary>
