@@ -1,8 +1,8 @@
-"""Laskee sanavirheprosentin (WER) litteroinnille ihmisen tekemää tekstivastinetta vasten.
+"""Calculates the word error rate (WER) of a transcript against a reference text written by a person.
 
-Käyttö: python wer.py <tekstivastine.txt> <litterointi.txt> [<litterointi2.txt> ...]
-Tekstivastineesta poistetaan puhujarivit, litteroinnista otsikko, aikaleimat ja puhujanimet, ja molemmista
-välimerkit ja isot kirjaimet.
+Usage: python wer.py <reference.txt> <transcript.txt> [<transcript2.txt> ...]
+The first line and the speaker lines are removed from the reference, the heading, timestamps and speaker names
+from the transcript, and punctuation and capital letters from both.
 """
 import re
 import sys
