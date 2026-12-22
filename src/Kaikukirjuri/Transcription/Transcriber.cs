@@ -37,7 +37,7 @@ public sealed class Transcriber : IDisposable
 
     /// <summary>
     /// The DTW alignment-heads preset of a catalogue model by file name, or None for a model without one (the
-    /// Finnish-NLP fine-tunes, quantized or custom files), which then gets plain token timestamps. DTW does not
+    /// Finnish-NLP fine-tunes and custom files), which then gets plain token timestamps. DTW does not
     /// work with flash attention, which the transcriber never enables.
     /// </summary>
     /// <example>
@@ -293,6 +293,7 @@ public sealed class Transcriber : IDisposable
     private const int MinDecodableChunkSamples = SampleRate / 10;
     private static readonly Dictionary<string, WhisperAlignmentHeadsPreset> DtwPresets = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["ggml-large-v3-turbo-q8_0.bin"] = WhisperAlignmentHeadsPreset.LargeV3Turbo,
         ["ggml-large-v3-turbo.bin"] = WhisperAlignmentHeadsPreset.LargeV3Turbo,
         ["ggml-large-v3.bin"] = WhisperAlignmentHeadsPreset.LargeV3,
     };

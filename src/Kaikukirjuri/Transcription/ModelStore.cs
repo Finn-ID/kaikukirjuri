@@ -14,7 +14,8 @@ public static class ModelStore
     public static string Folder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kaikukirjuri", "models");
 
-    public static string WhisperPath { get; } = Path.Combine(Folder, "ggml-large-v3-turbo.bin");
+    /// <summary>The default speech model: the current file, or the one of an earlier app version until the current one has been downloaded.</summary>
+    public static string WhisperPath => CurrentOrEarlier(PathOf(WhisperModels[0]), EarlierWhisperPath);
     public static string VadPath { get; } = Path.Combine(Folder, "ggml-silero-v6.2.0.bin");
     public static string SegmentationPath { get; } = Path.Combine(Folder, "pyannote-segmentation-3.0.onnx");
     public static string EmbeddingPath { get; } = Path.Combine(Folder, EmbeddingFileName);
@@ -22,10 +23,11 @@ public static class ModelStore
     /// <summary>Valittavissa olevat Whisper-mallit; ensimmäinen on oletus.</summary>
     public static IReadOnlyList<WhisperModel> WhisperModels { get; } =
     [
-        new("large-v3-turbo (oletus, nopein)", "ggml-large-v3-turbo.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin", 1.6),
+        new("large-v3-turbo (oletus, nopein)", "ggml-large-v3-turbo-q8_0.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin", 0.9),
         new("Finnish-NLP large-v3 (suomeksi jatkokoulutettu, hidas)", "ggml-model-fi-large-v3.bin", FinnishNlpBase + "ggml-model-fi-large-v3.bin", 3.1),
         new("Finnish-NLP medium (kevyempi suomimalli)", "ggml-model-fi-medium.bin", FinnishNlpBase + "ggml-model-fi-medium.bin", 1.5),
         new("large-v3 (alkuperäinen täysikokoinen)", "ggml-large-v3.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin", 3.1),
+        new("large-v3-turbo (aiempi oletus, isompi tiedosto)", EarlierWhisperFileName, "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + EarlierWhisperFileName, 1.6),
     ];
 
     public static string PathOf(WhisperModel model) => Path.Combine(Folder, model.FileName);
@@ -34,7 +36,15 @@ public static class ModelStore
     public static WhisperModel? FindWhisperModel(string? path) =>
         path is null ? WhisperModels[0] : WhisperModels.FirstOrDefault(m => string.Equals(PathOf(m), path, StringComparison.OrdinalIgnoreCase));
 
-    public static bool AllPresent() => RequiredFiles.All(file => File.Exists(file.Path));
+    /// <summary>Whether everything a transcription needs is on disk, the speech model possibly from an earlier app version.</summary>
+    public static bool AllPresent() => File.Exists(WhisperPath) && RequiredFiles.Skip(1).All(file => File.Exists(file.Path));
+
+    /// <summary>Whether nothing is left to download.</summary>
+    public static bool UpToDate() => RequiredFiles.All(file => File.Exists(file.Path));
+
+    /// <summary>Picks the current file, unless only the earlier one exists.</summary>
+    internal static string CurrentOrEarlier(string current, string earlier) =>
+        File.Exists(current) || !File.Exists(earlier) ? current : earlier;
 
     /// <summary>Lataa katalogin Whisper-mallin, jos se puuttuu, ja palauttaa sen polun.</summary>
     public static async Task<string> EnsureWhisperModelAsync(WhisperModel model, IProgress<(string File, double Fraction)> progress, CancellationToken ct)
@@ -78,11 +88,13 @@ public static class ModelStore
 
     /// <summary>
     /// The files in the model folder that the app does not use: replaced versions of the models, and speech models from
-    /// the menu other than the default and the chosen one. Files that the app does not know are never listed.
+    /// the menu other than the default and the chosen one. Files that the app does not know are never listed. The default
+    /// speech model of earlier app versions counts as replaced by the current default.
     /// </summary>
     /// <param name="chosenPath">The speech model in the settings; null means the default.</param>
     public static IReadOnlyList<UnusedModel> UnusedModels(string? chosenPath) =>
-        UnusedModelsOf(UpdatableModels().Select(m => m.Path), WhisperModels.Skip(1).Select(PathOf), chosenPath ?? WhisperPath);
+        UnusedModelsOf(UpdatableModels().Select(m => m.Path), WhisperModels.Skip(1).Select(PathOf), chosenPath ?? WhisperPath)
+            .Select(m => m.Path == EarlierWhisperPath ? m with { ReplacedBy = PathOf(WhisperModels[0]) } : m).ToList();
 
     /// <summary>The unused files among the given ones, see <see cref="UnusedModels"/>.</summary>
     /// <param name="updatable">Models that may have a replaced version next to them.</param>
@@ -269,6 +281,8 @@ public static class ModelStore
     /// <summary>How long a new model is used before the app suggests removing the one it replaced.</summary>
     internal static readonly TimeSpan TrialPeriod = TimeSpan.FromDays(14);
 
+    private const string EarlierWhisperFileName = "ggml-large-v3-turbo.bin";
+    private static readonly string EarlierWhisperPath = Path.Combine(Folder, EarlierWhisperFileName);
     private const string VadUrl = "https://huggingface.co/sandrohanea/whisper.net/resolve/v4/vad/ggml-silero-v6.2.0.bin";
     private const string FinnishNlpBase = "https://huggingface.co/Finnish-NLP/Finnish-finetuned-whisper-models-ggml-format/resolve/main/";
     private const string SegmentationUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx";

@@ -72,17 +72,17 @@ tarkistaa asennetusta sovelluksesta komennolla
 - Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää;
   myös NVIDIA toimii). Ilman sitä litterointi toimii prosessorilla, mutta
   noin viisi kertaa hitaammin.
-- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+- Noin 1 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
 
 ### Nopeus
 
 Litteroinnin kesto riippuu ennen kaikkea näytönohjaimesta, koska lähes koko
 ajan vie Whisper-puheentunnistus, joka ajetaan näytönohjaimella.
 Puhujantunnistus ajetaan prosessorilla samaan aikaan, ja se vie tunnin
-palaverista vain alle minuutin.
+palaverista vain muutaman minuutin.
 
 - Vertailukone: AMD Ryzen 9 PRO 8945HS ja sen integroitu Radeon 780M
-  -näytönohjain. Tunnin palaveri litteroituu noin 10–12 minuutissa.
+  -näytönohjain. Tunnin palaveri litteroituu noin 8–9 minuutissa.
 - Erillinen näytönohjain on tyypillisesti moninkertaisesti integroitua
   nopeampi, joten litterointi lyhenee vastaavasti. Muilla laitteilla
   nopeutta ei ole mitattu.
@@ -90,7 +90,7 @@ palaverista vain alle minuutin.
   näytönohjain. Ilman toimivaa näytönohjainta prosessori tekee kaiken, ja
   silloin sen nopeudella on suuri merkitys.
 - Asetuksista valittava täysikokoinen large-v3 tai Finnish-NLP:n large-v3 on
-  noin kaksi kertaa oletusmallia (large-v3-turbo) suurempi ja selvästi
+  yli kolme kertaa oletusmallia (large-v3-turbo) suurempi ja selvästi
   hitaampi.
 
 ## Tekoälymallit
@@ -151,7 +151,7 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
 
 ## Käyttö
 
-1. Ensimmäisellä käynnistyksellä sovellus lataa mallit (noin 1,7 Gt). Jos
+1. Ensimmäisellä käynnistyksellä sovellus lataa mallit (noin 0,9 Gt). Jos
    lataus ei onnistu, tiedostot voi kopioida käsin asetuksissa näkyvään
    mallikansioon. Minuutti käynnistyksen jälkeen sovellus tarkistaa
    taustalla, onko Hugging Facessa uudempi versio ladatuista malleista.

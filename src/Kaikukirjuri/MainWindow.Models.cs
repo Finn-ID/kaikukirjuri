@@ -174,7 +174,7 @@ public partial class MainWindow
         try
         {
             var path = await ModelStore.EnsureWhisperModelAsync(model, DownloadProgress(), CancellationToken.None);
-            settings.WhisperModelPath = path == ModelStore.WhisperPath ? null : path;
+            settings.WhisperModelPath = model == ModelStore.WhisperModels[0] ? null : path;
             SaveSettings();
             ShowStatus($"Malli käytössä: {model.Name}");
         }
@@ -202,14 +202,15 @@ public partial class MainWindow
 
     private async Task EnsureModelsAsync()
     {
-        if (ModelStore.AllPresent()) return;
-        TranscribeFileButton.IsEnabled = false;
+        if (ModelStore.UpToDate()) return;
+        TranscribeFileButton.IsEnabled = ModelStore.AllPresent();
         RetryDownloadButton.Visibility = Visibility.Collapsed;
         try
         {
             await ModelStore.EnsureDownloadedAsync(DownloadProgress(), CancellationToken.None);
             ShowStatus("Valmis");
             TranscribeFileButton.IsEnabled = true;
+            ShowUnusedModels();
         }
         catch (Exception ex)
         {

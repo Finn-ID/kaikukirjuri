@@ -12,9 +12,9 @@ public class ModelStoreTests : IDisposable
     {
         var first = ModelStore.WhisperModels[0];
 
-        Assert.Equal("ggml-large-v3-turbo.bin", first.FileName);
-        Assert.Equal(ModelStore.WhisperPath, ModelStore.PathOf(first));
+        Assert.Equal("ggml-large-v3-turbo-q8_0.bin", first.FileName);
         Assert.Contains(ModelStore.WhisperModels, m => m.FileName == "ggml-model-fi-large-v3.bin");
+        Assert.Contains(ModelStore.WhisperModels, m => m.FileName == "ggml-large-v3-turbo.bin");
     }
 
     [Fact]
@@ -106,6 +106,18 @@ public class ModelStoreTests : IDisposable
 
         await Assert.ThrowsAsync<IOException>(() => ModelStore.ReadOrGiveUpAsync(new SilentStream(), new byte[1], limit, CancellationToken.None));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ModelStore.ReadOrGiveUpAsync(new SilentStream(), new byte[1], limit, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void The_earlier_default_is_used_only_until_the_current_one_exists()
+    {
+        var (current, earlier) = (Path.Combine(folder, "current.bin"), Path.Combine(folder, "earlier.bin"));
+
+        Assert.Equal(current, ModelStore.CurrentOrEarlier(current, earlier));
+        NewFile("earlier.bin");
+        Assert.Equal(earlier, ModelStore.CurrentOrEarlier(current, earlier));
+        NewFile("current.bin");
+        Assert.Equal(current, ModelStore.CurrentOrEarlier(current, earlier));
     }
 
     [Fact]
