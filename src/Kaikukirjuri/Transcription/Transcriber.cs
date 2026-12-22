@@ -78,7 +78,9 @@ public sealed class Transcriber : IDisposable
         await using var processor = builder.Build();
         var utterances = new List<Utterance>();
         var done = TimeSpan.Zero;
-        foreach (var group in PackSpans(speechSpans))
+        // Without DTW the word times are too inexact for telling which span a word belongs to, so every span is a call of its own.
+        var groups = dtwActive ? PackSpans(speechSpans) : [.. speechSpans.Select(span => new List<(TimeSpan Start, TimeSpan End)> { span })];
+        foreach (var group in groups)
         {
             foreach (var (start, end) in WhisperWindows(samples16k, group[0].Start, group[^1].End))
             {
