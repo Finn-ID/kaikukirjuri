@@ -121,6 +121,21 @@ public class ModelStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_previous_version_of_a_removed_menu_model_stays_listed_and_can_take_its_place()
+    {
+        await DownloadAsync("old", null);
+        await DownloadAsync("new", null);
+        IReadOnlyList<UnusedModel> Listed() => ModelStore.UnusedModelsOf(File.Exists(model) ? [model] : [], [model], inUse: Path.Combine(folder, "default.bin"));
+
+        await ModelStore.RemoveAsync(Listed().Single(m => !m.CanRestore), File.Delete, CancellationToken.None);
+        Assert.True(Assert.Single(Listed()).CanRestore);
+
+        ModelStore.RestorePrevious(model);
+        Assert.Equal("old", File.ReadAllText(model));
+        Assert.Equal(new UnusedModel(model, null), Assert.Single(Listed()));
+    }
+
+    [Fact]
     public void A_model_in_use_through_a_linked_folder_is_not_listed()
     {
         var linked = NewFile("used.bin");

@@ -86,10 +86,11 @@ public static class ModelStore
 
     /// <summary>The unused files among the given ones, see <see cref="UnusedModels"/>.</summary>
     /// <param name="updatable">Models that may have a replaced version next to them.</param>
-    /// <param name="optional">Models that are needed only when one of them is <paramref name="inUse"/>.</param>
+    /// <param name="optional">Models that are needed only when one of them is <paramref name="inUse"/>. A replaced version
+    /// of one is listed even when the model itself has been removed.</param>
     internal static IReadOnlyList<UnusedModel> UnusedModelsOf(IEnumerable<string> updatable, IEnumerable<string> optional, string inUse) =>
     [
-        .. updatable.Where(path => File.Exists(PreviousPathOf(path))).Select(path => new UnusedModel(PreviousPathOf(path), path)),
+        .. updatable.Union(optional).Where(path => File.Exists(PreviousPathOf(path))).Select(path => new UnusedModel(PreviousPathOf(path), path)),
         .. optional.Where(path => File.Exists(path) && !IsSameFile(path, inUse)).Select(path => new UnusedModel(path, null)),
     ];
 
@@ -124,9 +125,10 @@ public static class ModelStore
 
     /// <summary>
     /// Swaps a model with its replaced version. The version that was in use becomes the replaced one, so a second call
-    /// undoes the first. The checksums are deleted before the swap, because a crash in the middle must not leave a wrong
-    /// one; they are calculated again when they are needed. The time of the restored file is set to now, so that its trial
-    /// period starts again, see <see cref="SuggestedForRemoval"/>.
+    /// undoes the first. When the model itself has been removed, the replaced version takes its place. The checksums are
+    /// deleted before the swap, because a crash in the middle must not leave a wrong one; they are calculated again when
+    /// they are needed. The time of the restored file is set to now, so that its trial period starts again, see
+    /// <see cref="SuggestedForRemoval"/>.
     /// </summary>
     /// <example>
     /// <code>
@@ -140,8 +142,13 @@ public static class ModelStore
         var rejected = path + ".rejected";
         File.Delete(Sha256PathOf(path));
         File.Delete(Sha256PathOf(previous));
-        File.Replace(previous, path, rejected);
-        File.Move(rejected, previous);
+        if (File.Exists(path))
+        {
+            File.Replace(previous, path, rejected);
+            File.Move(rejected, previous);
+        }
+        else
+            File.Move(previous, path);
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
     }
 
