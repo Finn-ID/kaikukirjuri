@@ -205,6 +205,17 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.Equal(Span(120, 123), early.Select(p => (p.Start, p.End)).Single());
     }
 
+    [Fact]
+    public void SpansToRetry_picks_only_the_spans_of_a_packed_group_that_got_no_line()
+    {
+        List<(TimeSpan Start, TimeSpan End)> group = [Span(100, 101), Span(105, 107), Span(110, 111)];
+
+        Assert.Equal([Span(105, 107)], Transcriber.SpansToRetry(group, [Line(100, 101), Line(110, 110)]));
+        Assert.Equal(group, Transcriber.SpansToRetry(group, []));
+        Assert.Empty(Transcriber.SpansToRetry(group, [Line(100, 110)]));
+        Assert.Empty(Transcriber.SpansToRetry([Span(100, 101)], []));
+    }
+
     private static Utterance Line(double start, double end, params TimedWord[] words) =>
         new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), "Minä", string.Join(' ', words.Select(w => w.Text)), words);
 

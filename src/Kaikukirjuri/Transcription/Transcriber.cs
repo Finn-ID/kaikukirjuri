@@ -82,26 +82,53 @@ public sealed class Transcriber : IDisposable
         var groups = dtwActive ? PackSpans(speechSpans) : [.. speechSpans.Select(span => new List<(TimeSpan Start, TimeSpan End)> { span })];
         foreach (var group in groups)
         {
-            foreach (var (start, end) in WhisperWindows(samples16k, group[0].Start, group[^1].End))
-            {
-                var slice = Slice(samples16k, start, end);
-                SilenceGaps(slice, start, group);
-                var chunk = dtwActive ? PrepareForDtw(slice) : slice;
-                if (chunk is null)
-                    continue;
-                await foreach (var segment in processor.ProcessAsync(chunk, ct))
-                {
-                    var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
-                    if (HasLetters(text))
-                        utterances.AddRange(SplitAtGaps(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)), group));
-                    speechProcessed?.Invoke(done + SpeechUntil(group, start + Min(segment.End, end - start)));
-                }
-            }
+            var lines = await TranscribeGroupAsync(processor, samples16k, group, speaker, reached => speechProcessed?.Invoke(done + reached), ct);
+            foreach (var span in SpansToRetry(group, lines))
+                lines.AddRange(await TranscribeGroupAsync(processor, samples16k, [span], speaker, null, ct));
+            utterances.AddRange(lines.OrderBy(line => line.Start));
             done += SpeechUntil(group, group[^1].End);
             speechProcessed?.Invoke(done);
         }
         return utterances;
     }
+
+    /// <summary>
+    /// Transcribes one group of spans. After each line, <paramref name="speechReached"/> gets how much of the group's
+    /// speech has been handled.
+    /// </summary>
+    private async Task<List<Utterance>> TranscribeGroupAsync(WhisperProcessor processor, float[] samples16k, List<(TimeSpan Start, TimeSpan End)> group, string speaker, Action<TimeSpan>? speechReached, CancellationToken ct)
+    {
+        var lines = new List<Utterance>();
+        foreach (var (start, end) in WhisperWindows(samples16k, group[0].Start, group[^1].End))
+        {
+            var slice = Slice(samples16k, start, end);
+            SilenceGaps(slice, start, group);
+            var chunk = dtwActive ? PrepareForDtw(slice) : slice;
+            if (chunk is null)
+                continue;
+            await foreach (var segment in processor.ProcessAsync(chunk, ct))
+            {
+                var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
+                if (HasLetters(text))
+                    lines.AddRange(SplitAtGaps(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)), group));
+                speechReached?.Invoke(SpeechUntil(group, start + Min(segment.End, end - start)));
+            }
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// The spans of a packed group that got no line. In a call with several spans Whisper sometimes passes over a short one
+    /// or stops before the last ones, and those replies would be missing completely. A span that already had a call of its
+    /// own is not tried again, because the result would be the same.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SpansToRetry([(0 s, 1 s), (5 s, 6 s)], [a line at 0–1 s]) // [(5 s, 6 s)]
+    /// </code>
+    /// </example>
+    internal static List<(TimeSpan Start, TimeSpan End)> SpansToRetry(List<(TimeSpan Start, TimeSpan End)> group, List<Utterance> lines) =>
+        group.Count == 1 ? [] : group.FindAll(span => !lines.Exists(line => line.Start <= span.End && line.End >= span.Start));
 
     /// <summary>
     /// Groups neighbouring speech spans that fit together in one <see cref="MaxDtwWindow"/>. A Whisper call costs about
