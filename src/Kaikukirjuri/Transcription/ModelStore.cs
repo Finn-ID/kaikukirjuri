@@ -211,6 +211,8 @@ public static class ModelStore
             done += read;
             progress.Report((Path.GetFileName(file.Path), total > 0 ? (double)done / total : -1));
         }
+        // Without this a power cut soon after the download could leave a model full of zeros next to a checksum that says it is fine.
+        await Task.Run(() => target.Flush(flushToDisk: true), ct);
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
