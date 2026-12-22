@@ -310,20 +310,30 @@ public partial class MainWindow : Window
         ShowUnusedModels();
     }
 
-    /// <summary>Moves the model of the clicked row or suggestion to the Recycle Bin.</summary>
+    /// <summary>
+    /// Moves the model of the clicked row or suggestion to the Recycle Bin. The rows are off meanwhile, because calculating
+    /// the checksum of a large file takes seconds and a second click would find the file in use or gone.
+    /// </summary>
     private async void OnRemoveModelClick(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not UnusedModel model || !ModelFilesAreFree()) return;
+        UnusedModelsList.IsEnabled = ModelRemovalPanel.IsEnabled = false;
         try
         {
-            if (await ModelStore.MoveToRecycleBinAsync(model, CancellationToken.None))
-                ShowStatus($"Siirretty roskakoriin: {model.FileName}. Levytila vapautuu, kun tyhjennät roskakorin.");
+            if (!await ModelStore.MoveToRecycleBinAsync(model, CancellationToken.None)) return;
+            ShowStatus($"Siirretty roskakoriin: {model.FileName}. Levytila vapautuu, kun tyhjennät roskakorin.");
+            outdatedModels = outdatedModels.Where(m => m.Path != model.Path).ToList();
+            ShowModelUpdateNotice();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ShowStatus($"Mallia ei voitu poistaa: {ex.Message}");
         }
-        ShowUnusedModels();
+        finally
+        {
+            UnusedModelsList.IsEnabled = ModelRemovalPanel.IsEnabled = true;
+            ShowUnusedModels();
+        }
     }
 
     /// <summary>Takes the previous version of the model on the clicked row into use.</summary>
@@ -334,7 +344,7 @@ public partial class MainWindow : Window
         {
             ModelStore.RestorePrevious(path);
             ForgetKeptVersion(path);
-            ShowStatus($"Edellinen versio käytössä: {Path.GetFileName(path)}");
+            ShowStatus($"Palattu edelliseen versioon: {Path.GetFileName(path)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
