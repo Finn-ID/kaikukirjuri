@@ -191,5 +191,24 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.All(audio[(5 * 16000)..], s => Assert.Equal(0.5f, s));
     }
 
+    [Fact]
+    public void SplitAtGaps_cuts_a_line_at_a_gap_and_moves_a_word_that_starts_in_a_gap_to_the_next_span()
+    {
+        var group = new[] { Span(100, 101), Span(120, 124) };
+
+        var parts = Transcriber.SplitAtGaps(Line(100, 121, Word(100.2, "Joo."), Word(103, "Mennään"), Word(120.6, "eteenpäin.")), group).ToList();
+        var early = Transcriber.SplitAtGaps(Line(101, 123, Word(121, "Kiitos.")), group);
+
+        Assert.Equal([("Joo.", Span(100, 101)), ("Mennään eteenpäin.", Span(120, 121))], parts.Select(p => (p.Text, (p.Start, p.End))));
+        Assert.Equal(["Mennään", "eteenpäin."], parts[1].Words!.Select(w => w.Text));
+        Assert.All(parts[1].Words!, w => Assert.InRange(w.Start.TotalSeconds, 120, 124));
+        Assert.Equal(Span(120, 123), early.Select(p => (p.Start, p.End)).Single());
+    }
+
+    private static Utterance Line(double start, double end, params TimedWord[] words) =>
+        new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), "Minä", string.Join(' ', words.Select(w => w.Text)), words);
+
+    private static TimedWord Word(double start, string text) => new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(start + 0.4), text);
+
     private static (TimeSpan Start, TimeSpan End) Span(double start, double end) => (TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end));
 }

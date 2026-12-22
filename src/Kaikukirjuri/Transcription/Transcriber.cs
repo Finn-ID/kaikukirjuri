@@ -91,7 +91,7 @@ public sealed class Transcriber : IDisposable
                 {
                     var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
                     if (HasLetters(text))
-                        utterances.Add(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)));
+                        utterances.AddRange(SplitAtGaps(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)), group));
                     speechProcessed?.Invoke(done + SpeechUntil(group, start + Min(segment.End, end - start)));
                 }
             }
@@ -136,6 +136,29 @@ public sealed class Transcriber : IDisposable
             var to = (int)((group[i].Start - start).TotalSeconds * SampleRate);
             audio.AsSpan(from..to).Clear();
         }
+    }
+
+    /// <summary>
+    /// Cuts a line at the gaps between the spans of its group, and keeps the times of each part inside the span its words
+    /// are in. Whisper can continue a line over a gap, and it often starts the line after a gap where the previous one
+    /// ended. The text would then stand many seconds too early, before what the other track says in between. A word that
+    /// starts in a gap belongs to the span after it. A line without word timings stays as it is.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SplitAtGaps(line, [(0 s, 1 s), (20 s, 22 s)]) // "Joo. Mennään." from 0 s to 21 s becomes "Joo." 0–1 s and "Mennään." 20–21 s
+    /// </code>
+    /// </example>
+    internal static IEnumerable<Utterance> SplitAtGaps(Utterance line, IReadOnlyList<(TimeSpan Start, TimeSpan End)> group)
+    {
+        if (line.Words is null)
+            return [line];
+        return line.Words.GroupBy(word => group.FirstOrDefault(span => word.Start < span.End, group[^1])).Select(part =>
+        {
+            TimeSpan Inside(TimeSpan time) => Max(part.Key.Start, Min(time, part.Key.End));
+            return new Utterance(Inside(line.Start), Inside(line.End), line.Speaker, string.Join(' ', part.Select(word => word.Text)),
+                [.. part.Select(word => word with { Start = Inside(word.Start), End = Inside(word.End) })]);
+        });
     }
 
     /// <summary>How much of the group's speech, gaps left out, comes before the given point of the track.</summary>
