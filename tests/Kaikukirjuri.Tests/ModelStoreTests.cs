@@ -87,6 +87,15 @@ public class ModelStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_silent_connection_ends_the_download_but_the_users_own_cancel_stays_a_cancel()
+    {
+        var limit = TimeSpan.FromMilliseconds(50);
+
+        await Assert.ThrowsAsync<IOException>(() => ModelStore.ReadOrGiveUpAsync(new SilentStream(), new byte[1], limit, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ModelStore.ReadOrGiveUpAsync(new SilentStream(), new byte[1], limit, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void Only_optional_models_that_are_not_in_use_are_listed()
     {
         var used = NewFile("used.bin");
@@ -155,6 +164,16 @@ public class ModelStoreTests : IDisposable
     private const string Url = "https://example.test/model.bin";
     private readonly string folder = Directory.CreateTempSubdirectory("kaikukirjuri-tests-").FullName;
     private readonly string model;
+
+    /// <summary>Never sends anything, like a connection that has gone silent.</summary>
+    private sealed class SilentStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
 
     /// <summary>Answers every request with the same text, without a network.</summary>
     private sealed class FixedAnswer(string content) : HttpMessageHandler

@@ -427,8 +427,11 @@ public partial class MainWindow : Window
 
     private async Task StopAndTranscribeAsync()
     {
-        if (await StopRecordingAsync() is { } wav)
+        if (await StopRecordingAsync() is not { } wav) return;
+        if (ModelStore.AllPresent())
             await TranscribeAsync(wav, recorderStartedAt);
+        else
+            ShowTranscriptionStatus($"Äänite tallennettu: {Path.GetFileName(wav)}. Litteroi se napista Litteroi tiedosto…, kun mallit on ladattu.");
     }
 
     /// <summary>Vaihtaa tauon ja jatkamisen; raidat pysähtyvät ja jatkuvat yhtä aikaa, ja kello pysähtyy tauon ajaksi.</summary>
@@ -1118,14 +1121,12 @@ public partial class MainWindow : Window
     private async Task EnsureModelsAsync()
     {
         if (ModelStore.AllPresent()) return;
-        RecordButton.IsEnabled = false;
         TranscribeFileButton.IsEnabled = false;
         RetryDownloadButton.Visibility = Visibility.Collapsed;
         try
         {
             await ModelStore.EnsureDownloadedAsync(DownloadProgress(), CancellationToken.None);
             ShowStatus("Valmis");
-            RecordButton.IsEnabled = true;
             TranscribeFileButton.IsEnabled = true;
         }
         catch (Exception ex)

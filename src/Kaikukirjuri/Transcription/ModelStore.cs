@@ -40,7 +40,7 @@ public static class ModelStore
     public static async Task<string> EnsureWhisperModelAsync(WhisperModel model, IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(Folder);
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpClient();
         await DownloadIfMissingAsync(http, FileOf(model), progress, ct);
         return PathOf(model);
     }
@@ -54,7 +54,7 @@ public static class ModelStore
     public static async Task EnsureDownloadedAsync(IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(Folder);
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpClient();
         foreach (var file in RequiredFiles)
             await DownloadIfMissingAsync(http, file, progress, ct);
     }
@@ -72,7 +72,7 @@ public static class ModelStore
     /// </summary>
     public static async Task UpdateAsync(ModelFile model, IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpClient();
         await DownloadAsync(http, model, ModelUpdates.FetchSha256Async, progress, ct);
     }
 
@@ -193,7 +193,7 @@ public static class ModelStore
         var buffer = new byte[1 << 20];
         long done = 0;
         int read;
-        while ((read = await source.ReadAsync(buffer, ct)) > 0)
+        while ((read = await ReadOrGiveUpAsync(source, buffer, StallLimit, ct)) > 0)
         {
             await target.WriteAsync(buffer.AsMemory(0, read), ct);
             hash.AppendData(buffer, 0, read);
@@ -201,6 +201,25 @@ public static class ModelStore
             progress.Report((Path.GetFileName(file.Path), total > 0 ? (double)done / total : -1));
         }
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Reads the next piece of a download. A connection that sends nothing for <paramref name="limit"/> counts as broken,
+    /// because it would otherwise keep the download waiting for ever.
+    /// </summary>
+    /// <exception cref="IOException">Nothing arrived within the limit.</exception>
+    internal static async Task<int> ReadOrGiveUpAsync(Stream source, byte[] buffer, TimeSpan limit, CancellationToken ct)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stall.CancelAfter(limit);
+        try
+        {
+            return await source.ReadAsync(buffer, stall.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException("Lataus pysähtyi, tarkista verkkoyhteys");
+        }
     }
 
     /// <summary>
@@ -231,6 +250,8 @@ public static class ModelStore
         var (a, b) = (new FileInfo(path), new FileInfo(other));
         return string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase) && b.Exists && a.Length == b.Length && a.LastWriteTimeUtc == b.LastWriteTimeUtc;
     }
+
+    private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(1);
 
     /// <summary>How long a new model is used before the app suggests removing the one it replaced.</summary>
     internal static readonly TimeSpan TrialPeriod = TimeSpan.FromDays(14);

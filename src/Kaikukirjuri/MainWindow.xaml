@@ -102,7 +102,7 @@
                         </StackPanel>
                     </Grid>
                     <WrapPanel VerticalAlignment="Center">
-                        <!-- Paneelin IsEnabled seuraa Nauhoita-nappia, joten napit ovat pois käytöstä myös mallien latauksen ajan. -->
+                        <!-- Paneelin IsEnabled seuraa Nauhoita-nappia, joten napit ovat pois käytöstä myös mallien päivityksen ajan. -->
                         <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=RecordButton}">
                             <Button x:Name="SimpleStartButton" Click="OnSimpleStartClick" MinWidth="180" Height="44" Margin="0,0,8,0"
                                     Style="{DynamicResource AccentButtonStyle}" AutomationProperties.Name="Aloita nauhoitus"
