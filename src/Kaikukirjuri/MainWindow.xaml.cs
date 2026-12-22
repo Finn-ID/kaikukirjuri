@@ -673,6 +673,11 @@ public partial class MainWindow : Window
         if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers || transcriptPath is null) return;
         var names = speakers.Where(s => !string.IsNullOrWhiteSpace(s.Name)).ToDictionary(s => s.Label, s => s.Name!);
         if (names.Count == 0) return;
+        if (names.Values.FirstOrDefault(name => !TranscriptBuilder.IsSpeakerName(name)) is { } unusable)
+        {
+            ShowStatus($"Nimessä ei voi olla kaksoispistettä: {unusable}");
+            return;
+        }
         if (names.TryGetValue(microphoneName ?? TranscriptBuilder.Me, out var renamedMicrophone))
             microphoneName = renamedMicrophone.Trim();
         var text = TranscriptBuilder.RenameSpeakers(transcript, names);

@@ -168,11 +168,19 @@ public static partial class TranscriptBuilder
     /// Korvaa puhujanimet valmiin tekstin riveillä annetun kartan mukaan ("Puhuja 1" → "Matti").
     /// Vain rivin alun "[hh:mm:ss] Nimi:" muutetaan, ei puheen sisältöä.
     /// </summary>
-    public static string RenameSpeakers(string transcript, IReadOnlyDictionary<string, string> names) =>
-        SpeakerLine().Replace(transcript, m =>
+    /// <exception cref="ArgumentException">A new name would break the line format, see <see cref="IsSpeakerName"/>.</exception>
+    public static string RenameSpeakers(string transcript, IReadOnlyDictionary<string, string> names)
+    {
+        foreach (var name in names.Values.Where(name => !string.IsNullOrWhiteSpace(name)))
+            ValidateSpeakerName(name);
+        return SpeakerLine().Replace(transcript, m =>
             names.TryGetValue(m.Groups["speaker"].Value, out var name) && !string.IsNullOrWhiteSpace(name)
                 ? $"{m.Groups["time"].Value}{name.Trim()}:"
                 : m.Value);
+    }
+
+    /// <summary>Whether the text can stand as the name in "[hh:mm:ss] Nimi: teksti": not blank, and no colon or line break.</summary>
+    public static bool IsSpeakerName(string name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny([':', '\r', '\n']) < 0;
 
     /// <summary>
     /// Moves one speaker line of a transcript to another speaker: only the "Nimi:" of the line changes, not its time or
@@ -351,7 +359,7 @@ public static partial class TranscriptBuilder
     /// <summary>Refuses a speaker name that would break the "[hh:mm:ss] Nimi: teksti" line format.</summary>
     private static void ValidateSpeakerName(string speaker)
     {
-        if (string.IsNullOrWhiteSpace(speaker) || speaker.IndexOfAny([':', '\r', '\n']) >= 0)
+        if (!IsSpeakerName(speaker))
             throw new ArgumentException("The speaker name must not be blank or contain a colon or a line break.", nameof(speaker));
     }
 

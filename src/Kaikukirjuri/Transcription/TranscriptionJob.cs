@@ -34,6 +34,8 @@ public static class TranscriptionJob
         if (Queue.CurrentCount == 0)
             status.Report("Odottaa vuoroaan: edellinen litterointi on kesken");
         await Queue.WaitAsync(ct);
+        using var stopDiarization = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = Task.CompletedTask;
         try
         {
             var (microphone, speakers) = ReadAudio(wavPath);
@@ -43,8 +45,9 @@ public static class TranscriptionJob
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
-            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, warnings, ct);
-            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), ct);
+            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, warnings, stopDiarization.Token);
+            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), stopDiarization.Token);
+            pending = diarization;
 
             using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
             status.Report("Litteroi… etsitään puhetta");
@@ -69,9 +72,22 @@ public static class TranscriptionJob
         }
         finally
         {
-            Queue.Release();
+            stopDiarization.Cancel();
+            ReleaseAfter(pending, Queue);
         }
     }
+
+    /// <summary>
+    /// Lets the next transcription start once the speaker separation has really stopped. Sherpa's native call cannot be
+    /// interrupted, so after a cancelled or failed transcription it can still use the processor for a while.
+    /// The user does not wait for it, only the next transcription does.
+    /// </summary>
+    internal static void ReleaseAfter(Task diarization, SemaphoreSlim queue) =>
+        diarization.ContinueWith(finished =>
+        {
+            _ = finished.Exception;
+            queue.Release();
+        }, TaskScheduler.Default);
 
     /// <summary>
     /// Separates the speakers of a finished transcription again without transcribing: the recording is diarized again

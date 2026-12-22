@@ -5,6 +5,19 @@ namespace Kaikukirjuri.Tests;
 public class TranscriptionJobTests
 {
     [Fact]
+    public async Task The_next_job_waits_until_an_abandoned_speaker_separation_has_stopped()
+    {
+        using var queue = new SemaphoreSlim(0, 1);
+        var separation = new TaskCompletionSource();
+        TranscriptionJob.ReleaseAfter(separation.Task, queue);
+        Assert.False(await queue.WaitAsync(50));
+
+        separation.SetException(new InvalidOperationException());
+
+        Assert.True(await queue.WaitAsync(5000));
+    }
+
+    [Fact]
     public void Prompt_lists_participants_first_then_vocabulary()
     {
         Assert.Equal("Matti, Liisa, Finn-ID, WMS", TranscriptionJob.Prompt(" Matti ,, Liisa", "Finn-ID, WMS, matti"));
