@@ -64,7 +64,11 @@ public sealed class TrackRecorder : IDisposable
         if (peak >= Transcription.Transcriber.MinSpeechPeak) HeardSignal = true;
         try
         {
-            lock (writer) writer.Write(silent ? new byte[buffer.Length] : buffer);
+            lock (writer)
+            {
+                writer.Write(silent ? new byte[buffer.Length] : buffer);
+                FlushEverySecond(buffer.Length);
+            }
             bytesWritten += buffer.Length;
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
@@ -74,8 +78,21 @@ public sealed class TrackRecorder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Updates the WAV header about once a second of audio. Without it the header is written only when the track is closed,
+    /// so a crash would leave a file that no reader opens.
+    /// </summary>
+    private void FlushEverySecond(int bytes)
+    {
+        bytesSinceFlush += bytes;
+        if (bytesSinceFlush < capture.WaveFormat.AverageBytesPerSecond) return;
+        writer.Flush();
+        bytesSinceFlush = 0;
+    }
+
     private readonly PeakMeter level = new();
     private readonly WasapiRecorder capture;
     private readonly WaveFileWriter writer;
     private long bytesWritten;
+    private int bytesSinceFlush;
 }

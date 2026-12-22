@@ -23,8 +23,8 @@ public sealed class Recorder : IDisposable
     public Recorder(MMDevice microphone, MMDevice output, string tempFolder)
     {
         var stamp = Guid.NewGuid().ToString("N");
-        microphonePath = Path.Combine(tempFolder, $"kaikukirjuri-{stamp}-mic.wav");
-        speakerPath = Path.Combine(tempFolder, $"kaikukirjuri-{stamp}-spk.wav");
+        microphonePath = Path.Combine(tempFolder, $"kaikukirjuri-{stamp}{MicrophoneSuffix}");
+        speakerPath = Path.Combine(tempFolder, $"kaikukirjuri-{stamp}{SpeakerSuffix}");
         TrackRecorder? mic = null;
         TrackRecorder? spk = null;
         try
@@ -135,7 +135,7 @@ public sealed class Recorder : IDisposable
 
     // shortcut: raidat kohdistetaan näytteitä laskemalla, ei laitteistoaikaleimoilla; eri äänilaitteiden kellot
     // voivat ajautua sekunteja tunnissa. Päivitetään QPC-aikaleimoihin, jos ajautuminen haittaa käytössä.
-    private static void MergeToStereo(string leftPath, string rightPath, string targetPath)
+    internal static void MergeToStereo(string leftPath, string rightPath, string targetPath)
     {
         using var left = new WaveFileReader(leftPath);
         using var right = new WaveFileReader(rightPath);
@@ -153,6 +153,8 @@ public sealed class Recorder : IDisposable
     private readonly string speakerPath;
     private bool stopFailed;
 
+    internal const string MicrophoneSuffix = "-mic.wav";
+    internal const string SpeakerSuffix = "-spk.wav";
     private const string MicrophoneFaultPrefix = "Mikrofoni: ";
 
     private static readonly WaveFormat TrackFormat = new(16000, 16, 1);

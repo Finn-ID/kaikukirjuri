@@ -10,7 +10,10 @@ Finn-ID Oy (https://www.finn-id.fi).
 - **Ääni:** sovellus nauhoittaa valitsemasi mikrofonin ja äänilähdön vain,
   kun käynnistät nauhoituksen itse tai ajastat sen. Äänite ja siitä tehty
   litterointi tallennetaan vain omalle koneellesi valitsemaasi kansioon
-  (oletus `%USERPROFILE%\Kaikukirjuri`).
+  (oletus `%USERPROFILE%\Kaikukirjuri`). Nauhoituksen aikana ääni on Windowsin
+  tilapäiskansiossa. Jos sovellus kaatuu kesken nauhoituksen, sovellus siirtää
+  äänen sieltä tallennuskansioon seuraavassa käynnistyksessä nimellä, jossa on
+  "palautettu".
 - **Välimuisti:** litteroinnin yhteydessä sovellus tallentaa Whisperin
   raakatuloksen eli koko litteroinnin tekstin sanoineen ja aikoineen
   välimuistitiedostoon kansioon `%LOCALAPPDATA%\Kaikukirjuri\cache`.
@@ -71,7 +74,10 @@ Finn-ID Oy (https://www.finn-id.fi).
 - **Audio:** the app records the microphone and audio output you select only
   when you start or schedule a recording yourself. The recording and its
   transcript are saved only on your own computer, in the folder you choose
-  (default `%USERPROFILE%\Kaikukirjuri`).
+  (default `%USERPROFILE%\Kaikukirjuri`). While recording, the audio is in the
+  temporary folder of Windows. If the app crashes during a recording, it moves
+  the audio from there to the output folder the next time it starts, in a file
+  with "palautettu" (recovered) in its name.
 - **Cache:** when it transcribes, the app saves Whisper's raw output, that is
   the full text of the transcript with word timings, in a cache file in the
   folder `%LOCALAPPDATA%\Kaikukirjuri\cache`. The file also holds the path

@@ -38,7 +38,7 @@ public partial class App : Application
     });
 
     /// <summary>Whether another Kaikukirjuri process (not this one) is running.</summary>
-    private static bool AnotherInstanceIsRunning()
+    internal static bool AnotherInstanceIsRunning()
     {
         var others = Process.GetProcessesByName("Kaikukirjuri").Where(process => process.Id != Environment.ProcessId).ToList();
         others.ForEach(process => process.Dispose());

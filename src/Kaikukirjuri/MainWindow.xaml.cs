@@ -190,7 +190,24 @@ public partial class MainWindow : Window
         FillModels();
         FillDevices();
         CheckModelUpdatesAfterStartup();
+        await RecoverInterruptedRecordingsAsync();
         await EnsureModelsAsync();
+    }
+
+    /// <summary>
+    /// Saves the recordings that a crash cut short and tells the user where they are. Skipped while another instance of
+    /// the app is running, because the tracks may belong to its ongoing recording.
+    /// </summary>
+    private async Task RecoverInterruptedRecordingsAsync()
+    {
+        if (App.AnotherInstanceIsRunning()) return;
+        var tracks = RecordingRecovery.FindInterrupted(Path.GetTempPath());
+        if (tracks.Count == 0) return;
+        var folder = settings.OutputFolder;
+        var saved = await Task.Run(() => tracks.Select(track => RecordingRecovery.Save(track, folder)).OfType<string>().ToList());
+        ShowStatus(saved.Count == tracks.Count
+            ? $"Kesken jäänyt nauhoitus palautettiin: {string.Join(", ", saved.Select(Path.GetFileName))}. Litteroi se napista Litteroi tiedosto…."
+            : $"Kesken jäänyttä nauhoitusta ei voitu palauttaa. Raidat ovat kansiossa {Path.GetTempPath()}");
     }
 
     /// <summary>
