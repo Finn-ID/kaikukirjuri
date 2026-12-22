@@ -96,23 +96,29 @@ public sealed class Recorder : IDisposable
     }
 
     /// <summary>
-    /// Pysäyttää raidat, kirjoittaa stereo-WAV:n annettuun polkuun, poistaa väliaikaistiedostot ja palauttaa polun.
-    /// Jos kohdepolkuun ei voi kirjoittaa, väliaikaisraidat säilyvät ja Stop-kutsun voi toistaa toisella polulla.
+    /// Stops the tracks, writes the stereo WAV to the given path, deletes the temporary tracks and returns the path.
+    /// When a track cannot be closed (for example on a full disk) or the target cannot be written, the temporary tracks
+    /// are kept and Stop can be called again with another path.
     /// </summary>
     public string Stop(string targetWavPath)
     {
-        microphoneTrack.Stop();
-        speakerTrack.Stop();
-        silencePlayer.Stop();
+        stopFailed = true;
         try
         {
-            MergeToStereo(microphonePath, speakerPath, targetWavPath);
+            microphoneTrack.Stop();
         }
-        catch
+        finally
         {
-            stopFailed = true;
-            throw;
+            try
+            {
+                speakerTrack.Stop();
+            }
+            finally
+            {
+                silencePlayer.Stop();
+            }
         }
+        MergeToStereo(microphonePath, speakerPath, targetWavPath);
         stopFailed = false;
         DeleteTemporaryTracks();
         return targetWavPath;

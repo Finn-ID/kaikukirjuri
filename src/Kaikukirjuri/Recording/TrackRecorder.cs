@@ -42,13 +42,27 @@ public sealed class TrackRecorder : IDisposable
     public void Stop()
     {
         capture.StopRecording();
-        lock (writer) writer.Dispose();
+        CloseFile();
     }
 
     public void Dispose()
     {
         capture.Dispose();
-        lock (writer) writer.Dispose();
+        CloseFile();
+    }
+
+    /// <summary>
+    /// Closes the file once. A close that fails still releases the file, and its last flushed header stays valid, so
+    /// later calls do nothing instead of failing on a closed file.
+    /// </summary>
+    private void CloseFile()
+    {
+        lock (writer)
+        {
+            if (closed) return;
+            closed = true;
+            writer.Dispose();
+        }
     }
 
     private void OnDataAvailable(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
@@ -95,4 +109,5 @@ public sealed class TrackRecorder : IDisposable
     private readonly WaveFileWriter writer;
     private long bytesWritten;
     private int bytesSinceFlush;
+    private bool closed;
 }

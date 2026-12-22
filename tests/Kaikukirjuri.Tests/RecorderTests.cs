@@ -122,4 +122,59 @@ public class RecorderTests
         Assert.True(File.Exists(path));
         Assert.Equal([path], Directory.GetFiles(dir, "*.wav"));
     }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Tracks_are_kept_for_the_recovery_when_a_track_cannot_be_written()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "no audio devices");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(2500);
+        using (FailWritesToMicrophoneTrack(dir))
+        {
+            Thread.Sleep(1000);
+            Assert.ThrowsAny<IOException>(() => recorder.Stop(Path.Combine(dir, "t nauhoitus.wav")));
+            recorder.Dispose();
+        }
+        var recording = RecordingRecovery.Save(Assert.Single(RecordingRecovery.FindInterrupted(dir)), dir);
+
+        using var reader = new WaveFileReader(recording!);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 3, 5);
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
+    public void Stop_can_be_retried_when_a_track_cannot_be_written()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "no audio devices");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var target = Path.Combine(dir, "t nauhoitus.wav");
+
+        using var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(2500);
+        using (FailWritesToMicrophoneTrack(dir))
+        {
+            Thread.Sleep(1000);
+            Assert.ThrowsAny<IOException>(() => recorder.Stop(target));
+            recorder.Stop(target);
+        }
+
+        using var reader = new WaveFileReader(target);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 3, 5);
+        Assert.Equal([target], Directory.GetFiles(dir));
+    }
+
+    /// <summary>Locks the rest of the microphone track until disposed, so that writing to it fails as on a full disk.</summary>
+    private static FileStream FailWritesToMicrophoneTrack(string dir)
+    {
+        var track = new FileStream(Directory.GetFiles(dir, "*-mic.wav").Single(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        track.Lock(track.Length, int.MaxValue);
+        return track;
+    }
 }

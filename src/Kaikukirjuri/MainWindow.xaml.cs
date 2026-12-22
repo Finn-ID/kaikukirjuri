@@ -458,7 +458,7 @@ public partial class MainWindow : Window
             {
                 wav = stopping.Stop(OutputFiles.NextFreePath(folder, fileName));
                 if (folder != settings.OutputFolder)
-                    faultReason = $"tallennuskansio ei ollut käytettävissä, äänite tallennettiin kansioon {folder}";
+                    faultReason = $"tallennuskansioon ei voitu tallentaa, äänite tallennettiin kansioon {folder}";
                 break;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
