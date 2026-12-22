@@ -160,11 +160,15 @@ public static class ModelStore
     /// <summary>
     /// Downloads the file under a ".part" name and takes it into use only when its SHA-256 is the one its source
     /// publishes, so that a file damaged on the way never becomes a model. A source that publishes none is trusted.
+    /// An update is refused while a replaced version is kept, because the swap would delete it without asking the user.
     /// </summary>
     /// <param name="fetchSha256">Returns the SHA-256 published for an address, or null when there is none.</param>
     /// <exception cref="InvalidDataException">The file does not match the published SHA-256; an earlier model stays in use.</exception>
+    /// <exception cref="IOException">The user has to remove the replaced version first, or the download failed.</exception>
     internal static async Task DownloadAsync(HttpClient http, ModelFile file, Func<string, CancellationToken, Task<string?>> fetchSha256, IProgress<(string, double)> progress, CancellationToken ct)
     {
+        if (File.Exists(file.Path) && File.Exists(PreviousPathOf(file.Path)))
+            throw new IOException($"Poista ensin mallin {Path.GetFileName(file.Path)} edellinen versio asetusten kohdasta Käyttämättömät mallit");
         var partPath = file.Path + ".part";
         try
         {

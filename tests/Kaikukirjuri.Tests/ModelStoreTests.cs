@@ -52,19 +52,32 @@ public class ModelStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task An_update_keeps_the_latest_replaced_version_and_the_user_can_go_back_and_forth()
+    public async Task An_update_keeps_the_replaced_version_and_the_user_can_go_back_and_forth()
     {
         await DownloadAsync("first", null);
         await DownloadAsync("second", null);
-        await DownloadAsync("third", null);
         Assert.Equal(model, Assert.Single(Unused()).ReplacedBy);
 
         ModelStore.RestorePrevious(model);
-        Assert.Equal(("second", "third"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
+        Assert.Equal(("first", "second"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
 
         ModelStore.RestorePrevious(model);
-        Assert.Equal(("third", "second"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
+        Assert.Equal(("second", "first"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
         Assert.Equal(2, Directory.GetFiles(folder).Length);
+    }
+
+    [Fact]
+    public async Task The_next_update_never_deletes_the_kept_version_but_waits_until_the_user_has_removed_it()
+    {
+        await DownloadAsync("first", null);
+        await DownloadAsync("second", null);
+
+        await Assert.ThrowsAsync<IOException>(() => DownloadAsync("third", null));
+        Assert.Equal(("second", "first"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
+
+        await ModelStore.RemoveAsync(Unused().Single(), File.Delete, CancellationToken.None);
+        await DownloadAsync("third", null);
+        Assert.Equal(("third", "second"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
     }
 
     [Fact]

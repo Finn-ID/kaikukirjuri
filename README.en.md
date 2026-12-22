@@ -161,8 +161,9 @@ näkymä** returns to the simple view. The chosen view is remembered.
    To compare versions, transcribe the same recording again; the new text gets
    its own file. The app never deletes models by itself. After two weeks it
    suggests moving the old version to the Recycle Bin, which can also be done
-   in the settings. Keep your own models in another folder and choose them with
-   **Oma tiedosto…** (own file), so that an update never touches them.
+   in the settings. One previous version is kept, so remove it before the next
+   update of the same model. Keep your own models in another folder and choose
+   them with **Oma tiedosto…** (own file), so that an update never touches them.
 2. Choose the microphone and audio output (by default the devices Teams
    uses) and the meeting mode: **Etäpalaveri** (remote meeting: Teams, Zoom,
    Meet or a phone call; only you speak into the microphone) or

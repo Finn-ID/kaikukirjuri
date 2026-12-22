@@ -162,8 +162,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    Versioita voi verrata litteroimalla saman äänitteen uudelleen, sillä uusi
    teksti tallentuu omaan tiedostoonsa. Sovellus ei poista malleja itse.
    Kahden viikon kuluttua se ehdottaa vanhan version siirtämistä
-   roskakoriin, ja sen voi tehdä myös asetuksista. Pidä omat mallisi muussa kansiossa ja valitse
-   ne napista **Oma tiedosto…**, niin päivitys ei koske niihin.
+   roskakoriin, ja sen voi tehdä myös asetuksista. Edellisiä versioita
+   säilyy yksi, joten poista se ennen mallin seuraavaa päivitystä. Pidä omat
+   mallisi muussa kansiossa ja valitse ne napista **Oma tiedosto…**, niin
+   päivitys ei koske niihin.
 2. Valitse mikrofoni ja äänilähtö (oletuksena Teamsin käyttämät laitteet)
    ja palaveritila: **Etäpalaveri** (Teams, Zoom, Meet tai puhelu;
    mikrofonissa puhut vain sinä) tai **Neuvotteluhuone** (pöytämikrofoni
