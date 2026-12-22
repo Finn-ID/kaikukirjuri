@@ -38,6 +38,18 @@ public class RecordingRecoveryTests
     }
 
     [Fact]
+    public void Tracks_are_kept_when_the_output_folder_is_not_available()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        WriteTrack(Path.Combine(temp, "kaikukirjuri-1-mic.wav"));
+        WriteTrack(Path.Combine(temp, "kaikukirjuri-1-spk.wav"));
+
+        Assert.Null(RecordingRecovery.Save(Path.Combine(temp, "kaikukirjuri-1-mic.wav"), @"Q:\ei-ole-olemassa"));
+
+        Assert.Equal(2, Directory.GetFiles(temp).Length);
+    }
+
+    [Fact]
     public void A_microphone_track_without_its_speaker_track_is_not_listed()
     {
         var temp = Directory.CreateTempSubdirectory().FullName;

@@ -205,9 +205,12 @@ public partial class MainWindow : Window
         if (tracks.Count == 0) return;
         var folder = settings.OutputFolder;
         var saved = await Task.Run(() => tracks.Select(track => RecordingRecovery.Save(track, folder)).OfType<string>().ToList());
-        ShowStatus(saved.Count == tracks.Count
-            ? $"Kesken jäänyt nauhoitus palautettiin: {string.Join(", ", saved.Select(Path.GetFileName))}. Litteroi se napista Litteroi tiedosto…."
-            : $"Kesken jäänyttä nauhoitusta ei voitu palauttaa. Raidat ovat kansiossa {Path.GetTempPath()}");
+        var messages = new List<string>();
+        if (saved.Count > 0)
+            messages.Add($"Kesken jäänyt nauhoitus palautettiin: {string.Join(", ", saved.Select(Path.GetFileName))}. Litteroi se napista Litteroi tiedosto….");
+        if (saved.Count < tracks.Count)
+            messages.Add($"{tracks.Count - saved.Count} kesken jäänyttä nauhoitusta ei voitu palauttaa. Raidat ovat kansiossa {Path.GetTempPath()}");
+        ShowStatus(string.Join(" ", messages));
     }
 
     /// <summary>
