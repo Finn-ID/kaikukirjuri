@@ -419,6 +419,13 @@ public partial class MainWindow : Window
             e.Cancel = true;
             return;
         }
+        else if (activeRuns.Any && MessageBox.Show(this,
+                     "Litterointi on kesken ja keskeytyy, jos sovellus suljetaan. Suljetaanko silti?",
+                     "Kaikukirjuri", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            e.Cancel = true;
+            return;
+        }
         activeRuns.CancelAll();
         StopPlayback();
         WhisperCache.Delete(transcriptAudioPath);

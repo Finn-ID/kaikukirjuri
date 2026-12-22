@@ -19,12 +19,10 @@ public sealed class Transcriber : IDisposable
 {
     /// <param name="vocabulary">Nimet ja termit Whisperille vihjeeksi; tyhjä = ei vihjettä.</param>
     /// <param name="wordTimings">Ask Whisper for token timestamps and give every utterance timed words; false = segment timings only.</param>
-    /// <param name="dtw">Use DTW timestamps for the word timings when the model has a matching alignment-heads preset;
-    /// false = plain token timestamps. Ignored when <paramref name="wordTimings"/> is false.</param>
-    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null, bool wordTimings = true, bool dtw = true)
+    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null, bool wordTimings = true)
     {
         RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
-        var heads = wordTimings && dtw ? DtwPresetFor(whisperModelPath) : WhisperAlignmentHeadsPreset.None;
+        var heads = wordTimings ? DtwPresetFor(whisperModelPath) : WhisperAlignmentHeadsPreset.None;
         whisperFactory = WhisperFactory.FromPath(whisperModelPath, new WhisperFactoryOptions
         {
             UseFlashAttention = false,
