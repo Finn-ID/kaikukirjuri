@@ -1,0 +1,374 @@
+﻿using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using Kaikukirjuri.Recording;
+using Kaikukirjuri.Transcription;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace Kaikukirjuri;
+
+/// <summary>The part of the window that shows a finished transcript, lets the user correct its speakers and plays its lines.</summary>
+public partial class MainWindow
+{
+    private void OnShowTranscriptClick(object sender, RoutedEventArgs e)
+    {
+        transcriptRevealed = true;
+        ShowViewMode();
+    }
+
+    private void ShowTranscript(string text, string path)
+    {
+        ShowTranscriptText(text);
+        transcriptPath = path;
+        SpeakerList.ItemsSource = TranscriptBuilder.Speakers(text).Select(s => new SpeakerName(s)).ToList();
+        ShowViewMode();
+    }
+
+    /// <summary>
+    /// Näyttää merkityn tekstin kappale riviä kohden. Puheenvuororivin kappaleeseen talletetaan rivin alkuaika
+    /// toistoa varten, ja epävarmat sanat alleviivataan ja korostetaan taustavärillä, jotta ne erottuvat myös ilman värejä.
+    /// Rivin, jonka puhujasta puhujantunnistus ei ollut varma, puhujan nimi merkitään samoin.
+    /// </summary>
+    private void ShowTranscriptText(string text)
+    {
+        transcript = text;
+        var document = new FlowDocument { PagePadding = new Thickness(0) };
+        foreach (var line in text.TrimEnd('\r', '\n').Split("\r\n"))
+        {
+            var start = TranscriptBuilder.LineStart(line);
+            var paragraph = new Paragraph { Margin = new Thickness(0), Tag = start };
+            if (start is TimeSpan at)
+            {
+                paragraph.Style = PlayableLineStyle;
+                paragraph.ToolTip = $"Kaksoisnapsauta, niin äänite soi tästä kohdasta ({at:hh\\:mm\\:ss}). Esc pysäyttää.";
+            }
+            var body = line.Replace(UncertainSpeakers.Mark.ToString(), "");
+            var labelLength = UncertainSpeakers.IsMarked(line) ? TranscriptBuilder.LabelLength(body) : 0;
+            if (labelLength > 0)
+                paragraph.Inlines.Add(new Run(body[..labelLength]) { TextDecorations = TextDecorations.Underline, Background = UncertainBackground, ToolTip = UncertainSpeakerHelp });
+            foreach (var (part, uncertain) in UncertainWords.Parts(body[labelLength..]))
+                paragraph.Inlines.Add(uncertain
+                    ? new Run(part) { TextDecorations = TextDecorations.Underline, Background = UncertainBackground, ToolTip = UncertainHelp }
+                    : new Run(part));
+            document.Blocks.Add(paragraph);
+        }
+        TranscriptBox.Document = document;
+    }
+
+    /// <summary>
+    /// Korvaa puhujanimet näkyvässä tekstissä ja kirjoittaa saman tekstin ilman epävarmuusmerkintöjä litterointitiedostoon.
+    /// Kahden puhujan nimeäminen samaksi yhdistää heidät yhdeksi puhujaksi.
+    /// </summary>
+    private void OnRenameSpeakersClick(object sender, RoutedEventArgs e)
+    {
+        if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers || transcriptPath is null) return;
+        var names = speakers.Where(s => !string.IsNullOrWhiteSpace(s.Name)).ToDictionary(s => s.Label, s => s.Name!);
+        if (names.Count == 0) return;
+        if (names.Values.FirstOrDefault(name => !TranscriptBuilder.IsSpeakerName(name)) is { } unusable)
+        {
+            ShowStatus($"Nimessä ei voi olla kaksoispistettä: {unusable}");
+            return;
+        }
+        if (names.TryGetValue(microphoneName ?? TranscriptBuilder.Me, out var renamedMicrophone))
+            microphoneName = renamedMicrophone.Trim();
+        var text = TranscriptBuilder.RenameSpeakers(transcript, names);
+        SaveEditedTranscript(text, transcriptPath, $"Puhujat nimetty ja tallennettu: {Path.GetFileName(transcriptPath)}", "Nimet vaihdettu näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+    }
+
+    /// <summary>
+    /// Writes the text the user edited over the transcript file and shows it, keeping the scroll position. If the file
+    /// cannot be written, the change stays on screen and the reason is reported. If the user had edited the file
+    /// elsewhere meanwhile, that version is kept as a backup and its name is reported.
+    /// </summary>
+    private void SaveEditedTranscript(string text, string path, string savedMessage, string failedMessage)
+    {
+        var offset = TranscriptBox.VerticalOffset;
+        try
+        {
+            var backup = TranscriptFile.Write(path, text, transcript);
+            ShowTranscript(text, path);
+            ShowStatus(backup is null ? savedMessage : $"{savedMessage}. Tiedostoa oli muokattu sovelluksen ulkopuolella, ja muokkaamasi versio on tallessa: {Path.GetFileName(backup)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowTranscript(text, path);
+            ShowStatus($"{failedMessage}: {ex.Message}");
+        }
+        TranscriptBox.UpdateLayout();
+        TranscriptBox.ScrollToVerticalOffset(offset);
+    }
+
+    /// <summary>
+    /// Fills the "Siirrä puhujalle…" item of the context menu for the line that was right-clicked (with the keyboard, the line
+    /// of the selection, or of the caret when nothing is selected): the other speakers and a new speaker. When part of the line's
+    /// text is selected the item moves only that part. The item is disabled when the spot is not a speaker line, a
+    /// transcription or re-separation is running, or the selection spans several lines.
+    /// </summary>
+    private void OnTranscriptContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var paragraph = e.CursorLeft >= 0
+            ? TranscriptBox.GetPositionFromPoint(Mouse.GetPosition(TranscriptBox), snapToText: true)?.Paragraph
+            : (TranscriptBox.Selection.IsEmpty ? TranscriptBox.CaretPosition : TranscriptBox.Selection.Start).Paragraph;
+        var lineIndex = paragraph is null ? -1 : TranscriptBox.Document.Blocks.ToList().IndexOf(paragraph);
+        var lines = transcript.Split("\r\n");
+        var current = lineIndex >= 0 && lineIndex < lines.Length ? TranscriptBuilder.SpeakerOf(lines[lineIndex]) : null;
+        var (selectionStart, selectionLength, spansLines) = paragraph is null ? (0, 0, false) : SelectionInLine(paragraph);
+
+        MoveLineMenu.Items.Clear();
+        MoveLineMenu.Header = selectionLength > 0 ? "Siirrä valittu teksti puhujalle…" : "Siirrä puhujalle…";
+        MoveLineMenu.ToolTip = spansLines ? SelectionSpansLinesHelp : null;
+        System.Windows.Automation.AutomationProperties.SetHelpText(MoveLineMenu, spansLines ? SelectionSpansLinesHelp : string.Empty);
+        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && !activeRuns.Any && !spansLines;
+        if (!MoveLineMenu.IsEnabled) return;
+        var speakers = TranscriptBuilder.Speakers(transcript);
+        foreach (var speaker in speakers.Where(s => s != current))
+            MoveLineMenu.Items.Add(MoveLineItem(speaker, speaker, lineIndex, selectionStart, selectionLength));
+        var newSpeaker = TranscriptBuilder.NextSpeaker(speakers);
+        MoveLineMenu.Items.Add(new Separator());
+        MoveLineMenu.Items.Add(MoveLineItem($"Uusi puhuja ({newSpeaker})", newSpeaker, lineIndex, selectionStart, selectionLength));
+    }
+
+    /// <summary>
+    /// The part of the line's text that is selected: its offset in the line's displayed text and its length (0 when
+    /// nothing in this line is selected), and whether the selection also reaches into another line.
+    /// </summary>
+    private (int Start, int Length, bool SpansLines) SelectionInLine(Paragraph paragraph)
+    {
+        var selection = TranscriptBox.Selection;
+        if (selection.IsEmpty || selection.Start.CompareTo(paragraph.ContentEnd) >= 0 || selection.End.CompareTo(paragraph.ContentStart) <= 0)
+            return (0, 0, false);
+        var text = selection.Text.Trim('\r', '\n');
+        if (text.Contains('\n'))
+            return (0, 0, true);
+        var from = selection.Start.CompareTo(paragraph.ContentStart) < 0 ? paragraph.ContentStart : selection.Start;
+        return (new TextRange(paragraph.ContentStart, from).Text.Length, text.Length, false);
+    }
+
+    /// <summary>A menu item that moves the line at <paramref name="lineIndex"/>, or only the selected part of it when <paramref name="selectionLength"/> is above 0, to <paramref name="speaker"/>; underscores in the header are doubled so that they are not taken for access keys.</summary>
+    private MenuItem MoveLineItem(string header, string speaker, int lineIndex, int selectionStart, int selectionLength)
+    {
+        var shown = transcript;
+        var item = new MenuItem { Header = header.Replace("_", "__") };
+        item.Click += async (_, _) => await MoveLineTo(shown, lineIndex, selectionStart, selectionLength, speaker);
+        return item;
+    }
+
+    /// <summary>
+    /// Moves the line, or only the selected part of it, to another speaker and saves the text. The move is skipped if
+    /// the text has changed since the menu was opened, because the line number then no longer points at the same line.
+    /// </summary>
+    private async Task MoveLineTo(string shownTranscript, int lineIndex, int selectionStart, int selectionLength, string speaker)
+    {
+        var moveSelection = selectionLength > 0;
+        var wordTracks = moveSelection ? await LoadWordTracksAsync() : null;
+        if (transcriptPath is not { } path || transcript != shownTranscript || activeRuns.Any) return;
+        var text = moveSelection
+            ? TranscriptBuilder.MoveSelection(transcript, lineIndex, selectionStart, selectionLength, speaker, wordTracks)
+            : TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
+        var moved = moveSelection ? "Valittu teksti siirretty" : "Rivi siirretty";
+        SaveEditedTranscript(text, path, $"{moved} puhujalle {speaker} ja tallennettu: {Path.GetFileName(path)}", $"{moved} puhujalle {speaker} näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+    }
+
+    /// <summary>
+    /// The timed words of the Whisper cache of the shown transcript's recording, or null when there is no cache or it
+    /// cannot be read; the moved text then gets the time of its original line.
+    /// </summary>
+    private async Task<List<IReadOnlyList<TimedWord>>?> LoadWordTracksAsync()
+    {
+        if (transcriptAudioPath is not { } audio) return null;
+        try
+        {
+            return await Task.Run(async () => await WhisperCache.LoadAsync(audio, CancellationToken.None) is { } cached ? TranscriptBuilder.WordTracks(cached) : null);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"The Whisper cache could not be read for word timings: {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    private void OnTranscriptDoubleClick(object sender, MouseButtonEventArgs e) =>
+        PlayLine(TranscriptBox.GetPositionFromPoint(e.GetPosition(TranscriptBox), snapToText: true)?.Paragraph);
+
+    private void OnTranscriptKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        PlayLine(TranscriptBox.CaretPosition.Paragraph);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Korvaa tekstikentän oman kopioinnin (Ctrl+C, pikavalikko) pelkällä tekstillä, jotta korostuksen alleviivaus
+    /// ja taustaväri eivät siirry RTF-muotoiluna esimerkiksi Wordiin tai sähköpostiin. Tekstin vetäminen kentästä
+    /// estetään samasta syystä.
+    /// </summary>
+    private void OnTranscriptCopying(object sender, DataObjectCopyingEventArgs e)
+    {
+        e.CancelCommand();
+        if (!e.IsDragDrop && !TranscriptBox.Selection.IsEmpty)
+            CopyToClipboard(UncertainWords.Clean(TranscriptBox.Selection.Text));
+    }
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || player is null) return;
+        StopPlayback();
+        e.Handled = true;
+    }
+
+    private void OnStopPlaybackClick(object sender, RoutedEventArgs e) => StopPlayback();
+
+    /// <summary>
+    /// Soittaa litteroinnin äänitettä puheenvuororivin alusta valitulla äänilähdöllä; edellinen toisto loppuu.
+    /// Nauhoituksen aikana toisto estetään, koska kaiuttimien ääni tallentuisi äänitteeseen. Stereoäänite
+    /// miksataan monoksi, jotta oma ja muiden puhe kuuluvat molemmista korvista.
+    /// </summary>
+    private void PlayLine(Paragraph? line)
+    {
+        if (line?.Tag is not TimeSpan start) return;
+        if (recorder is not null || saving)
+        {
+            ShowStatus("Toisto ei ole käytettävissä nauhoituksen aikana, koska se tallentuisi äänitteeseen.");
+            return;
+        }
+        if (transcriptAudioPath is not { } audio || !File.Exists(audio))
+        {
+            ShowStatus($"Äänitettä ei löydy, joten riviä ei voi kuunnella: {transcriptAudioPath}");
+            return;
+        }
+        StopPlayback();
+        try
+        {
+            playbackReader = new AudioFileReader(audio) { CurrentTime = start };
+            playbackDevice = (settings.OutputId is { } id ? AudioDevices.ById(id) : null) ?? AudioDevices.DefaultOutput()
+                ?? throw new InvalidOperationException("äänilähtöä ei löytynyt");
+            player = new WasapiPlayerBuilder().WithDevice(playbackDevice).Build();
+            player.PlaybackStopped += OnPlaybackStopped;
+            player.Init(TranscriptionJob.MixToMono(playbackReader).ToWaveProvider16());
+            player.Play();
+        }
+        catch (Exception ex)
+        {
+            StopPlayback();
+            ShowStatus($"Äänitettä ei voitu toistaa: {ex.Message}");
+            return;
+        }
+        StopPlaybackButton.Visibility = Visibility.Visible;
+        ShowStatus($"Toistetaan kohdasta {start:hh\\:mm\\:ss} · Esc pysäyttää");
+    }
+
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (sender != player) return;
+        StopPlayback();
+        if (e.Exception is not null)
+            ShowStatus($"Toisto keskeytyi: {e.Exception.Message}");
+    }
+
+    /// <summary>
+    /// Lopettaa toiston ja vapauttaa soittimen, äänitteen ja laitteen. Jos toisto oli käynnissä, tilarivin
+    /// "Toistetaan kohdasta…" palautuu valmiiksi. Soittimen Dispose odottaa toistosäikeen pysähtymistä, mikä
+    /// kestää vain puskurin verran, joten se tehdään UI-säikeessä.
+    /// </summary>
+    private void StopPlayback()
+    {
+        var wasPlaying = player is not null;
+        if (player is not null)
+        {
+            player.PlaybackStopped -= OnPlaybackStopped;
+            player.Dispose();
+            player = null;
+        }
+        playbackReader?.Dispose();
+        playbackReader = null;
+        playbackDevice?.Dispose();
+        playbackDevice = null;
+        StopPlaybackButton.Visibility = Visibility.Collapsed;
+        if (wasPlaying)
+            ShowStatus(IdleStatus);
+    }
+
+    private void OnCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (transcript.Length > 0)
+            CopyToClipboard(UncertainWords.Clean(transcript));
+    }
+
+    /// <summary>Kopioi pelkän tekstin leikepöydälle ja kertoo tuloksen tilarivillä.</summary>
+    private void CopyToClipboard(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            ShowStatus("Kopioitu leikepöydälle");
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            ShowStatus("Leikepöytä on toisen sovelluksen käytössä, yritä uudelleen.");
+        }
+    }
+
+    private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(settings.OutputFolder);
+            Process.Start(new ProcessStartInfo(settings.OutputFolder) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            ShowStatus($"Kansiota ei voitu avata: {ex.Message}");
+        }
+    }
+
+    /// <summary>Puoliläpinäkyvä keltainen, jonka päällä teksti erottuu sekä vaaleassa että tummassa teemassa.</summary>
+    private static System.Windows.Media.Brush CreateUncertainBackground()
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x59, 0xFF, 0xB9, 0x00));
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>Kuunneltavan rivin tyyli: hiiren alla rivi korostuu ja osoitin muuttuu kädeksi, jotta rivin voi tunnistaa napsautettavaksi.</summary>
+    private static Style CreatePlayableLineStyle()
+    {
+        var hover = new Trigger { Property = ContentElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(TextElement.BackgroundProperty, new DynamicResourceExtension("SubtleFillColorSecondaryBrush")));
+        var style = new Style(typeof(Paragraph));
+        style.Setters.Add(new Setter(FrameworkContentElement.CursorProperty, Cursors.Hand));
+        style.Triggers.Add(hover);
+        style.Seal();
+        return style;
+    }
+
+    private string? transcriptPath;
+    private string transcript = "";
+    private string? transcriptAudioPath;
+    private WasapiPlayer? player;
+    private AudioFileReader? playbackReader;
+    private MMDevice? playbackDevice;
+    private static readonly System.Windows.Media.Brush UncertainBackground = CreateUncertainBackground();
+    private static readonly Style PlayableLineStyle = CreatePlayableLineStyle();
+    private const string UncertainHelp =
+        "Epävarma sana: puheentunnistus ei ollut varma, mitä tässä sanottiin, joten sana voi olla väärin. " +
+        "Tarkista kuuntelemalla: kaksoisnapsauta riviä. Korostus näkyy vain tässä, ei tallennetussa tekstissä eikä kopioidessa.";
+    private const string UncertainSpeakerHelp =
+        "Epävarma puhuja: puhujantunnistus ei ollut varma, kuka tämän rivin sanoi, joten puhuja voi olla väärä. " +
+        "Tarkista kuuntelemalla: kaksoisnapsauta riviä. Jos puhuja on väärä, napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…. " +
+        "Korostus näkyy vain tässä, ei tallennetussa tekstissä eikä kopioidessa.";
+    private const string SelectionSpansLinesHelp =
+        "Valinta ulottuu usealle riville. Valitse teksti yhdeltä riviltä, tai poista valinta, jolloin koko rivi siirtyy.";
+
+    /// <summary>Puhujan nimeämisrivi: alkuperäinen tunniste ("Puhuja 1") ja käyttäjän antama nimi.</summary>
+    private sealed class SpeakerName(string label)
+    {
+        public string Label { get; } = label;
+        public string? Name { get; set; }
+    }
+
+    private bool transcriptRevealed;
+}
