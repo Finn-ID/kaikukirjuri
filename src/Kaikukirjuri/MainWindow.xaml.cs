@@ -187,7 +187,7 @@ public partial class MainWindow : Window
         SpeakerCountBox.Text = settings.SpeakerCount?.ToString(CultureInfo.InvariantCulture) ?? "";
         MeetingModeBox.SelectedIndex = (int)settings.MeetingMode;
         ModelFolderBox.Text = ModelStore.Folder;
-        FillModels();
+        ShowCurrentModel();
         FillDevices();
         CheckModelUpdatesAfterStartup();
         await RecoverInterruptedRecordingsAsync();
@@ -276,8 +276,6 @@ public partial class MainWindow : Window
         ShowStatus(p.Fraction < 0 ? $"Ladataan {p.File}…" : $"Ladataan {p.File} {p.Fraction * 100:0} %"));
 
     /// <summary>Täyttää mallivalikon katalogilla ja valitsee asetuksia vastaavan; oma tiedosto näkyy valintana "Oma tiedosto: nimi.bin".</summary>
-    private void FillModels() => ShowCurrentModel();
-
     private void ShowCurrentModel()
     {
         var current = ModelStore.FindWhisperModel(settings.WhisperModelPath);

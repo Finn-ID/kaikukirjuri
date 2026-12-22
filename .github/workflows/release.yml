@@ -36,7 +36,8 @@ jobs:
             dotnet publish src/Kaikukirjuri/Kaikukirjuri.csproj -c Release -r win-x64 --self-contained $variants[$suffix] -o $out
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $suffix" }
             # Whisper.net ships natives for every platform; the app only runs on x64 Windows.
-            Remove-Item "$out/runtimes/vulkan/linux-x64", "$out/runtimes/win-arm64", "$out/runtimes/win-x86" -Recurse -ErrorAction Stop
+            Get-ChildItem "$out/runtimes", "$out/runtimes/vulkan" -Directory | Where-Object Name -NotIn vulkan, win-x64 | Remove-Item -Recurse -ErrorAction Stop
+            if (-not (Test-Path "$out/runtimes/win-x64/whisper.dll") -or -not (Test-Path "$out/runtimes/vulkan/win-x64/whisper.dll")) { throw "The x64 Whisper natives are missing from $out." }
             Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md, README.en.md $out
             Compress-Archive -Path $out -DestinationPath "Kaikukirjuri-$env:VERSION-$suffix.zip"
           }

@@ -55,7 +55,7 @@ public static class ModelStore
     {
         Directory.CreateDirectory(Folder);
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        await DownloadIfMissingAsync(http, WhisperUrl, WhisperPath, progress, ct);
+        await DownloadIfMissingAsync(http, WhisperModels[0].Url, WhisperPath, progress, ct);
         await DownloadIfMissingAsync(http, SegmentationUrl, SegmentationPath, progress, ct);
         await DownloadIfMissingAsync(http, EmbeddingUrl, EmbeddingPath, progress, ct);
         await DownloadIfMissingAsync(http, VadUrl, VadPath, progress, ct);
@@ -135,7 +135,6 @@ public static class ModelStore
         }
     }
 
-    private const string WhisperUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin";
     private const string VadUrl = "https://huggingface.co/sandrohanea/whisper.net/resolve/v4/vad/ggml-silero-v6.2.0.bin";
     private const string FinnishNlpBase = "https://huggingface.co/Finnish-NLP/Finnish-finetuned-whisper-models-ggml-format/resolve/main/";
     private const string SegmentationUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx";

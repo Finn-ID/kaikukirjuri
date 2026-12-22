@@ -17,8 +17,7 @@ internal static class TestAudio
     public static float[] PodcastSamples(int seconds)
     {
         var path = Path.Combine(CacheFolder, "metsapalot.mp3");
-        if (!File.Exists(path))
-            Download(PodcastUrl, path);
+        Download(PodcastUrl, path);
         return ReadMono16k(path, seconds);
     }
 
@@ -67,20 +66,37 @@ internal static class TestAudio
         ModelStore.EnsureDownloadedAsync(new Progress<(string, double)>(), CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// Downloads the file under a temporary name and renames it when complete, so that test classes and test runs that
+    /// go on at the same time never read a half-written file.
+    /// </summary>
     private static void Download(string url, string path)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        try
+        lock (DownloadLock)
         {
-            using var http = new HttpClient();
-            using var source = http.GetStreamAsync(url).GetAwaiter().GetResult();
-            using var target = File.Create(path);
-            source.CopyTo(target);
-        }
-        catch (Exception e)
-        {
-            File.Delete(path);
-            throw new Xunit.SkipException($"Testiäänitettä ei saatu ladattua: {e.Message}");
+            if (File.Exists(path)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var partial = $"{path}.{Guid.NewGuid():N}.part";
+            try
+            {
+                using (var http = new HttpClient())
+                using (var source = http.GetStreamAsync(url).GetAwaiter().GetResult())
+                using (var target = File.Create(partial))
+                    source.CopyTo(target);
+                File.Move(partial, path);
+            }
+            catch (Exception e) when (!File.Exists(path))
+            {
+                throw new Xunit.SkipException($"Testiäänitettä ei saatu ladattua: {e.Message}");
+            }
+            catch (IOException)
+            {
+                // Another test run finished the same download first; its file is used.
+            }
+            finally
+            {
+                File.Delete(partial);
+            }
         }
     }
 
@@ -100,6 +116,7 @@ internal static class TestAudio
     }
 
     private const int SampleRate = 16000;
+    private static readonly Lock DownloadLock = new();
     private const string PodcastUrl = "https://media.transistor.fm/a1017be8/6870cf2e.mp3";
     private static readonly string CacheFolder = Path.Combine(Path.GetTempPath(), "kaikukirjuri-tests");
 }

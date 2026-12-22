@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      whisper:
+        patterns: ["Whisper.net*"]
+      tests:
+        patterns: ["xunit*", "Xunit*", "Microsoft.NET.Test.Sdk"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
