@@ -158,10 +158,10 @@ public class TranscriptionJobTests
         Assert.StartsWith("Uusi nauhoitus-ohje – nauhoitus 30.10.2026 klo 10:00, kesto 0 min\r\nOsallistujat: Matti, Liisa\r\n", text);
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Room_mode_labels_microphone_speakers_as_room()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var podcast = TestAudio.PodcastSamples(60);
         var dir = Directory.CreateTempSubdirectory().FullName;
         var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
@@ -173,10 +173,10 @@ public class TranscriptionJobTests
         Assert.DoesNotContain("] Minä: ", text);
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Stereo_wav_produces_me_and_speaker_lines()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var podcast = TestAudio.PodcastSamples(90);
         var left = podcast[..(16000 * 30)];
         var right = podcast[(16000 * 30)..];
@@ -195,10 +195,10 @@ public class TranscriptionJobTests
         Assert.DoesNotContain('\n', text.Replace("\r\n", ""));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task External_file_is_transcribed_without_me_lines()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var dir = Directory.CreateTempSubdirectory().FullName;
         var mp3 = Path.Combine(dir, "palaveri.mp3");
         TestAudio.WriteMp3(mp3, TestAudio.PodcastSamples(30), 16000);

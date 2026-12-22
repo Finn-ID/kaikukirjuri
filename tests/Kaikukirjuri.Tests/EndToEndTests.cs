@@ -1,7 +1,6 @@
 using Kaikukirjuri.Recording;
 using Kaikukirjuri.Transcription;
 using NAudio.Wave;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests;
 
@@ -12,14 +11,14 @@ namespace Kaikukirjuri.Tests;
 /// </summary>
 public class EndToEndTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Played_podcast_is_transcribed_as_other_speaker()
     {
-        Skip.If(Environment.GetEnvironmentVariable("KAIKUKIRJURI_PLAY_AUDIO") != "1", "aseta KAIKUKIRJURI_PLAY_AUDIO=1");
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("KAIKUKIRJURI_PLAY_AUDIO") != "1", "aseta KAIKUKIRJURI_PLAY_AUDIO=1");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var microphone = AudioDevices.DefaultMicrophone();
         var speakers = AudioDevices.DefaultOutput();
-        Skip.If(microphone is null || speakers is null, "ei äänilaitteita");
+        Assert.SkipWhen(microphone is null || speakers is null, "ei äänilaitteita");
 
         var dir = Directory.CreateTempSubdirectory().FullName;
         var startedAt = new DateTime(2026, 10, 20, 15, 0, 0);

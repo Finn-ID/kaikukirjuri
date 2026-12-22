@@ -23,13 +23,13 @@ namespace Kaikukirjuri.Tests.DiarizationEval;
 /// </example>
 public class DiarizationConfidenceTests
 {
-    [SkippableFact, Trait("Category", "DiarizationEval")]
+    [Fact, Trait("Category", "DiarizationEval")]
     public void Span_confidences_are_written_with_their_agreement_with_the_reference()
     {
         var folder = Variable("KAIKUKIRJURI_EVAL_DIR");
         var outputPath = Variable("KAIKUKIRJURI_EVAL_CONFIDENCE");
-        Skip.If(folder is null || outputPath is null, "set KAIKUKIRJURI_EVAL_DIR and KAIKUKIRJURI_EVAL_CONFIDENCE");
-        Skip.If(!ModelStore.AllPresent(), "models missing");
+        Assert.SkipWhen(folder is null || outputPath is null, "set KAIKUKIRJURI_EVAL_DIR and KAIKUKIRJURI_EVAL_CONFIDENCE");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "models missing");
 
         var rows = new StringBuilder("recording,start,end,speaker,confidence,agreement\n");
         foreach (var wav in Directory.EnumerateFiles(folder!, "*.wav").Order())

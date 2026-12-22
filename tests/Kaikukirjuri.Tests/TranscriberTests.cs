@@ -1,15 +1,14 @@
 using Kaikukirjuri.Transcription;
 using Whisper.net;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests;
 
 public class TranscriberTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task First_minute_mentions_forest_fire()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(60), "Puhuja", null, CancellationToken.None);
@@ -22,10 +21,10 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.True(result[0].Start < TimeSpan.FromSeconds(5));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Vocabulary_prompt_is_accepted_and_transcription_still_works()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath, "Metsäkeskus, Markku Remes, Juho Kokkonen, Sara Perttunen");
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(40), "Puhuja", null, CancellationToken.None);
@@ -33,20 +32,20 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.Contains(result, u => u.Text.Contains("Remes"));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Very_quiet_bleed_yields_nothing()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
         var bleed = TestAudio.PodcastSamples(20).Select(s => s * 0.003f).ToArray();
 
         Assert.Empty(await transcriber.TranscribeAsync(bleed, "Minä", null, CancellationToken.None));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Silence_yields_nothing()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
         Assert.Empty(await transcriber.TranscribeAsync(TestAudio.Silence(10), "Minä", null, CancellationToken.None));
     }
@@ -60,10 +59,10 @@ public class TranscriberTests(ITestOutputHelper output)
     public void Dtw_preset_is_chosen_by_model_file_name(string path, WhisperAlignmentHeadsPreset expected)
         => Assert.Equal(expected, Transcriber.DtwPresetFor(path));
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Utterances_carry_timed_words_that_match_their_text_and_lie_inside_the_audio()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(40), "Puhuja", null, CancellationToken.None);
@@ -78,10 +77,10 @@ public class TranscriberTests(ITestOutputHelper output)
         });
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Word_timings_can_be_switched_off()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath, wordTimings: false);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(20), "Puhuja", null, CancellationToken.None);

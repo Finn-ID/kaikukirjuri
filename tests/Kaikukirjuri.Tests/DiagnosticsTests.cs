@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using Kaikukirjuri.Transcription;
 using Whisper.net;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests;
 
@@ -14,11 +13,11 @@ namespace Kaikukirjuri.Tests;
 /// </summary>
 public class DiagnosticsTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Dump_vad_and_segments()
     {
         var wav = Environment.GetEnvironmentVariable("KAIKUKIRJURI_DIAG_WAV");
-        Skip.If(string.IsNullOrEmpty(wav) || !File.Exists(wav), "aseta KAIKUKIRJURI_DIAG_WAV");
+        Assert.SkipWhen(string.IsNullOrEmpty(wav) || !File.Exists(wav), "aseta KAIKUKIRJURI_DIAG_WAV");
 
         var (left, right) = TranscriptionJob.ReadStereo(wav);
 

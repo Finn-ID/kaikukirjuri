@@ -87,7 +87,7 @@ internal static class TestAudio
             }
             catch (Exception e) when (!File.Exists(path))
             {
-                throw new Xunit.SkipException($"Testiäänitettä ei saatu ladattua: {e.Message}");
+                Assert.Skip($"Testiäänitettä ei saatu ladattua: {e.Message}");
             }
             catch (IOException)
             {
