@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         levelTimer.Tick += (_, _) => UpdateLevels();
         scheduleTimer.Tick += OnScheduleTick;
+        Application.Current.SessionEnding += OnSessionEnding;
         ShowViewMode();
         UpdateReseparateButton();
     }
@@ -90,7 +91,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (!saving && !MayClose())
+        if (!saving && !sessionEnding && !MayClose())
         {
             e.Cancel = true;
             return;
@@ -101,11 +102,30 @@ public partial class MainWindow : Window
             ShowStatus("Äänitettä tallennetaan, sulje ikkuna hetken kuluttua.");
             return;
         }
-        // Saving may block the UI thread here, because a background task would be cut off when the app ends.
-        if (recorder is not null) FinishRecording(SaveRecording(recorder, TitleBox.Text));
+        SaveRunningRecording();
         activeRuns.CancelAll();
         StopPlayback();
         WhisperCache.Delete(transcriptAudioPath);
+    }
+
+    /// <summary>
+    /// Saves a running recording when Windows shuts down or the user signs out, before Windows gets the permission to go
+    /// on. The window then closes without a question, because it closes whatever the answer is, and Windows can end the
+    /// app while the question is still open.
+    /// </summary>
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+    {
+        sessionEnding = true;
+        if (!saving) SaveRunningRecording();
+    }
+
+    /// <summary>
+    /// Saves the recording if one is running. Blocks the UI thread, because a background task would be cut off when the
+    /// app ends.
+    /// </summary>
+    private void SaveRunningRecording()
+    {
+        if (recorder is not null) FinishRecording(SaveRecording(recorder, TitleBox.Text));
     }
 
     /// <summary>Asks about everything that closing would cut short, one question at a time.</summary>
@@ -145,6 +165,7 @@ public partial class MainWindow : Window
         StatusText.Text = string.Join(" · ", parts);
     }
 
+    private bool sessionEnding;
     private string? transcriptionStatus;
     private string generalStatus = IdleStatus;
     private const string IdleStatus = "Valmis";
