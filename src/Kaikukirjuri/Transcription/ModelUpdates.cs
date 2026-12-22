@@ -23,6 +23,7 @@ public static class ModelUpdates
     /// Palauttaa mallit, joiden lähteen sha256 eroaa paikallisesta. Paikallinen sha256 lasketaan vain,
     /// kun lähde kertoo sha256-muotoisen tunnisteen. Malli ohitetaan, jos tunnistetta ei saada tai
     /// paikallista tiedostoa ei voi lukea, koska tarkistus on vapaaehtoinen eikä saa häiritä käyttöä.
+    /// A version that the user has gone back from is skipped too: it is the one kept as the previous version.
     /// </summary>
     /// <param name="fetchRemoteSha256">Hakee osoitteen sha256:n tai palauttaa null, jos sitä ei saada.</param>
     public static async Task<IReadOnlyList<ModelFile>> FindOutdatedAsync(
@@ -32,7 +33,8 @@ public static class ModelUpdates
         foreach (var model in models)
         {
             if (await fetchRemoteSha256(model.Url, ct) is not { } remote) continue;
-            if (await TryLocalSha256Async(model.Path, ct) is { } local && local != remote)
+            if (await TryLocalSha256Async(model.Path, ct) is not { } local || local == remote) continue;
+            if (await TryLocalSha256Async(ModelStore.PreviousPathOf(model.Path), ct) != remote)
                 outdated.Add(model);
         }
         return outdated;

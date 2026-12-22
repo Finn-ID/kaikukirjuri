@@ -425,6 +425,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,8">
@@ -447,12 +448,25 @@
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Mallikansio" VerticalAlignment="Center" Margin="0,0,16,8" />
                         <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="ModelFolderBox" IsReadOnly="True" Margin="0,0,0,8" AutomationProperties.Name="Mallikansio" />
 
-                        <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="PreviousModelsLabel" Text="Edelliset mallit" Margin="0,4,16,8" Visibility="Collapsed" />
+                        <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="PreviousModelsList" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="Edelliset mallit">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Palaa tähän" Click="OnRestoreModelClick" Margin="8,0,0,0"
+                                                ToolTip="Ottaa päivitystä edeltäneen version takaisin käyttöön. Nykyinen versio jää talteen." />
+                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Sanasto ja nimet" VerticalAlignment="Center" />
                             <Label Style="{StaticResource InfoIcon}" Margin="4,0,0,0"
                                    ToolTip="Pilkuilla erotellut nimet ja termit, jotka Whisper muuten kirjoittaisi väärin, esim. Finn-ID, WMS, Matti Meikäläinen. Säilyy kaikissa palavereissa. Osallistujat ja sanasto yhteensä enintään 300 merkkiä; pitkän sanaston loppu jää pois." />
                         </StackPanel>
-                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="VocabularyBox" AutomationProperties.Name="Sanasto ja nimet"
+                        <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" x:Name="VocabularyBox" AutomationProperties.Name="Sanasto ja nimet"
                                  LostFocus="OnVocabularyChanged" />
                     </Grid>
                 </Expander>

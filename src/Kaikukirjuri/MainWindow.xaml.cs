@@ -188,6 +188,7 @@ public partial class MainWindow : Window
         MeetingModeBox.SelectedIndex = (int)settings.MeetingMode;
         ModelFolderBox.Text = ModelStore.Folder;
         ShowCurrentModel();
+        ShowPreviousModels();
         FillDevices();
         CheckModelUpdatesAfterStartup();
         await RecoverInterruptedRecordingsAsync();
@@ -245,11 +246,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OnUpdateModelsClick(object sender, RoutedEventArgs e)
     {
-        if (recorder is not null || saving || activeRuns.Any || !RecordButton.IsEnabled || !ModelBox.IsEnabled)
-        {
-            ShowStatus("Mallin voi päivittää, kun nauhoitus, litterointi ja mallin lataus ovat päättyneet.");
-            return;
-        }
+        if (!ModelFilesAreFree()) return;
         RecordButton.IsEnabled = TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = false;
         try
         {
@@ -258,7 +255,7 @@ public partial class MainWindow : Window
                 await ModelStore.UpdateAsync(model, DownloadProgress(), CancellationToken.None);
                 outdatedModels = outdatedModels.Where(m => m != model).ToList();
             }
-            ShowStatus("Mallit päivitetty");
+            ShowStatus("Mallit päivitetty. Jos teksti huononee, voit palata edelliseen asetuksista.");
         }
         catch (Exception ex)
         {
@@ -268,7 +265,43 @@ public partial class MainWindow : Window
         {
             RecordButton.IsEnabled = TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = true;
             ShowModelUpdateNotice();
+            ShowPreviousModels();
         }
+    }
+
+    /// <summary>
+    /// Whether model files can be changed now: nothing is being recorded, saved, transcribed or downloaded. Tells the
+    /// user when they cannot.
+    /// </summary>
+    private bool ModelFilesAreFree()
+    {
+        var free = recorder is null && !saving && !activeRuns.Any && RecordButton.IsEnabled && TranscribeFileButton.IsEnabled && ModelBox.IsEnabled;
+        if (!free) ShowStatus("Malleja voi muuttaa, kun nauhoitus, litterointi ja mallin lataus ovat päättyneet.");
+        return free;
+    }
+
+    /// <summary>Lists in the settings the models that the user can go back to; the row is hidden when there are none.</summary>
+    private void ShowPreviousModels()
+    {
+        var models = ModelStore.PreviousModels();
+        PreviousModelsList.ItemsSource = models;
+        PreviousModelsLabel.Visibility = PreviousModelsList.Visibility = models.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Takes the previous version of the model on the clicked row into use.</summary>
+    private void OnRestoreModelClick(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not PreviousModel model || !ModelFilesAreFree()) return;
+        try
+        {
+            ModelStore.RestorePrevious(model.ModelPath);
+            ShowStatus($"Edellinen versio käytössä: {model.Name}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowStatus($"Edelliseen versioon ei voitu palata: {ex.Message}");
+        }
+        ShowPreviousModels();
     }
 
     /// <summary>Näyttää mallin latauksen edistymisen tilarivillä.</summary>
