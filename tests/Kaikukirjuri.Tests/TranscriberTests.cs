@@ -52,7 +52,6 @@ public class TranscriberTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData(@"C:\m\ggml-large-v3-turbo.bin", WhisperAlignmentHeadsPreset.LargeV3Turbo)]
-    [InlineData(@"C:\m\ggml-large-v3-turbo-q8_0.bin", WhisperAlignmentHeadsPreset.LargeV3Turbo)]
     [InlineData(@"C:\m\ggml-large-v3.bin", WhisperAlignmentHeadsPreset.LargeV3)]
     [InlineData(@"C:\m\ggml-model-fi-large-v3.bin", WhisperAlignmentHeadsPreset.None)]
     [InlineData(@"C:\m\ggml-model-fi-medium.bin", WhisperAlignmentHeadsPreset.None)]

@@ -75,24 +75,24 @@ checked on an installed copy with
 - A graphics card with a Vulkan driver (integrated Radeon/Intel is enough;
   NVIDIA works too). Without it transcription runs on the CPU, about five
   times slower.
-- About 1 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+- About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
 
 ### Speed
 
 How long transcription takes depends above all on the graphics card, because
 almost all of the time goes to Whisper speech recognition, which runs on the
-GPU. Speaker separation runs on the CPU at the same time and takes only a
-few minutes for a one-hour meeting.
+GPU. Speaker separation runs on the CPU at the same time and takes less than
+a minute for a one-hour meeting.
 
 - Reference machine: AMD Ryzen 9 PRO 8945HS with its integrated Radeon 780M
-  graphics. A one-hour meeting is transcribed in about 8–9 minutes.
+  graphics. A one-hour meeting is transcribed in about 10–12 minutes.
 - A dedicated graphics card is typically several times faster than an
   integrated one, so transcription gets correspondingly shorter. Speed has
   not been measured on other hardware.
 - A faster CPU helps only a little when a GPU is used. Without a working GPU
   the CPU does everything, and then its speed matters a lot.
 - The full-size large-v3 and Finnish-NLP large-v3, selectable in the
-  settings, are over three times the size of the default large-v3-turbo and
+  settings, are about twice the size of the default large-v3-turbo and
   clearly slower.
 
 ## AI models
@@ -150,7 +150,7 @@ näkymä** returns to the simple view. The chosen view is remembered.
 
 ## Usage
 
-1. On first launch the app downloads the models (about 0.9 GB). If the
+1. On first launch the app downloads the models (about 1.7 GB). If the
    download fails, the files can be copied manually to the model folder
    shown in the settings. A minute after launch the app checks in the
    background whether Hugging Face has a newer version of the downloaded

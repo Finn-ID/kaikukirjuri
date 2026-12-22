@@ -51,7 +51,7 @@ Entered under **Additional Testing Information**:
 ```text
 No account or credentials are needed. The user interface is in Finnish.
 
-On first launch the app downloads about 0.9 GB of speech recognition models from Hugging Face and GitHub; transcription is available after the download finishes (progress is shown in the status bar). Recording works without the models.
+On first launch the app downloads about 1.7 GB of speech recognition models from Hugging Face and GitHub; transcription is available after the download finishes (progress is shown in the status bar). Recording works without the models.
 
 To test: 1) select a microphone (Mikrofoni) and an audio output (Äänilähtö); 2) press "Aloita nauhoitus" (start recording) and speak; 3) press "Päätä nauhoitus" (stop recording). The transcript appears after processing and is saved to %USERPROFILE%\Kaikukirjuri. Speech in languages other than Finnish is transcribed poorly by design.
 
@@ -67,7 +67,7 @@ Kaikukirjuri nauhoittaa palaverin yhdellä napilla ja muuttaa puheen suomenkieli
 
 Sopii Teams-, Zoom- ja Meet-palavereihin, puheluihin ja neuvotteluhuoneisiin.
 
-Ensimmäisellä käynnistyksellä sovellus lataa puheentunnistusmallit (noin 0,9 Gt). Sen jälkeen litterointi toimii ilman verkkoyhteyttä.
+Ensimmäisellä käynnistyksellä sovellus lataa puheentunnistusmallit (noin 1,7 Gt). Sen jälkeen litterointi toimii ilman verkkoyhteyttä.
 
 Kaikukirjuri on Finn-ID Oy:n tekoälykehityksen sivutuotteena syntynyt avoimen lähdekoodin työkalu (MIT-lisenssi): https://github.com/Finn-ID/kaikukirjuri
 
@@ -125,7 +125,7 @@ Works with Teams, Zoom and Meet meetings, phone calls and conference rooms.
 
 The user interface and the transcription language are Finnish.
 
-On first launch the app downloads the speech recognition models (about 0.9 GB). After that, transcription works without a network connection.
+On first launch the app downloads the speech recognition models (about 1.7 GB). After that, transcription works without a network connection.
 
 Kaikukirjuri is an open-source tool (MIT license) built as a side product of Finn-ID Oy's AI development work: https://github.com/Finn-ID/kaikukirjuri
 
