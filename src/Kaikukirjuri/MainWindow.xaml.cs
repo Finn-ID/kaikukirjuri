@@ -242,7 +242,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OnUpdateModelsClick(object sender, RoutedEventArgs e)
     {
-        if (recorder is not null || saving || transcriptionCancellation is not null || !RecordButton.IsEnabled || !ModelBox.IsEnabled)
+        if (recorder is not null || saving || activeRuns.Any || !RecordButton.IsEnabled || !ModelBox.IsEnabled)
         {
             ShowStatus("Mallin voi päivittää, kun nauhoitus, litterointi ja mallin lataus ovat päättyneet.");
             return;
@@ -335,7 +335,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             return;
         }
-        transcriptionCancellation?.Cancel();
+        activeRuns.CancelAll();
         StopPlayback();
         WhisperCache.Delete(transcriptAudioPath);
     }
@@ -510,15 +510,10 @@ public partial class MainWindow : Window
             ShowTranscriptionStatus($"{transcriptionStatus} – {message}");
         });
         var fraction = new Progress<double>(ShowTaskbarProgress);
-        using var cancellation = new CancellationTokenSource();
-        transcriptionCancellation = cancellation;
-        CancelButton.Content = CancelTranscriptionText;
-        CancelButton.Visibility = Visibility.Visible;
-        UpdateReseparateButton();
-        try
+        await RunCancellableAsync(CancelTranscriptionText, async ct =>
         {
             var options = CurrentOptions();
-            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, cancellation.Token, fraction, warning));
+            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, ct, fraction, warning));
             StopPlayback();
             WhisperCache.Delete(transcriptAudioPath, keptAudioPath: wavPath);
             transcriptAudioPath = wavPath;
@@ -529,32 +524,55 @@ public partial class MainWindow : Window
             ShowTranscriptionStatus((Transcriber.LoadedRuntime == "Vulkan"
                 ? "Litterointi valmis"
                 : "Litterointi valmis (näytönohjainta ei käytössä, litterointi on hitaampaa)") + Note());
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
             FlashIfInactive();
+        },
+        failure =>
+        {
+            WhisperCache.Delete(wavPath, keptAudioPath: transcriptAudioPath);
+            var kept = $"Äänite on tallessa: {Path.GetFileName(wavPath)}";
+            return failure is null ? $"Litterointi peruutettu. {kept}" : $"Litterointi epäonnistui: {failure.Message}. {kept}";
+        });
+    }
+
+    /// <summary>
+    /// Runs one transcription or speaker separation with the shared cancel button, taskbar icon and error reporting.
+    /// A run that fails turns the taskbar icon red and flashes it if the window is not active.
+    /// </summary>
+    /// <param name="stoppedMessage">Cleans up after a run that did not finish and returns the status text; gets null when the user cancelled the run.</param>
+    private async Task RunCancellableAsync(string cancelText, Func<CancellationToken, Task> work, Func<Exception?, string> stoppedMessage)
+    {
+        var token = activeRuns.Start(cancelText);
+        ShowActiveRuns();
+        try
+        {
+            await work(token);
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
         }
         catch (OperationCanceledException)
         {
-            WhisperCache.Delete(wavPath, keptAudioPath: transcriptAudioPath);
-            ShowTranscriptionStatus($"Litterointi peruutettu. Äänite on tallessa: {Path.GetFileName(wavPath)}");
+            ShowTranscriptionStatus(stoppedMessage(null));
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
         }
         catch (Exception ex)
         {
-            WhisperCache.Delete(wavPath, keptAudioPath: transcriptAudioPath);
-            ShowTranscriptionStatus($"Litterointi epäonnistui: {ex.Message}. Äänite on tallessa: {Path.GetFileName(wavPath)}");
+            ShowTranscriptionStatus(stoppedMessage(ex));
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Error;
             TaskbarItemInfo.ProgressValue = 1;
             FlashIfInactive();
         }
         finally
         {
-            if (transcriptionCancellation == cancellation)
-            {
-                transcriptionCancellation = null;
-                CancelButton.Visibility = Visibility.Collapsed;
-            }
-            UpdateReseparateButton();
+            activeRuns.Finish(token);
+            ShowActiveRuns();
         }
+    }
+
+    /// <summary>Shows the cancel button while something runs, and enables the buttons that must wait for it.</summary>
+    private void ShowActiveRuns()
+    {
+        CancelButton.Visibility = activeRuns.Any ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.Content = activeRuns.CancelText;
+        UpdateReseparateButton();
     }
 
     /// <summary>The transcription settings as they are on screen now.</summary>
@@ -569,48 +587,24 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OnReseparateClick(object sender, RoutedEventArgs e)
     {
-        if (transcriptPath is not { } path || transcriptAudioPath is not { } audio || transcriptionCancellation is not null) return;
+        if (transcriptPath is not { } path || transcriptAudioPath is not { } audio || activeRuns.Any) return;
         var progress = new Progress<string>(ShowTranscriptionStatus);
-        using var cancellation = new CancellationTokenSource();
-        transcriptionCancellation = cancellation;
-        CancelButton.Content = CancelReseparationText;
-        CancelButton.Visibility = Visibility.Visible;
         TranscribeFileButton.IsEnabled = false;
         TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Indeterminate;
-        UpdateReseparateButton();
-        try
+        await RunCancellableAsync(CancelReseparationText, async ct =>
         {
             var options = CurrentOptions();
             var previous = transcript;
             var name = microphoneName;
-            var text = await Task.Run(() => TranscriptionJob.ReseparateAsync(audio, path, previous, options, name, progress, cancellation.Token));
+            var text = await Task.Run(() => TranscriptionJob.ReseparateAsync(audio, path, previous, options, name, progress, ct));
             if (transcriptPath == path)
                 ShowTranscript(text, path);
             ShowTranscriptionStatus($"Puhujat erotettu uudelleen ja tallennettu: {Path.GetFileName(path)}");
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
-        }
-        catch (OperationCanceledException)
-        {
-            ShowTranscriptionStatus("Puhujien erottelu peruutettu. Aiempi litterointi on ennallaan.");
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
-        }
-        catch (Exception ex)
-        {
-            ShowTranscriptionStatus($"Puhujien erottelu epäonnistui: {ex.Message}. Aiempi litterointi on ennallaan.");
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Error;
-            TaskbarItemInfo.ProgressValue = 1;
-        }
-        finally
-        {
-            if (transcriptionCancellation == cancellation)
-            {
-                transcriptionCancellation = null;
-                CancelButton.Visibility = Visibility.Collapsed;
-            }
-            CancelButton.Content = CancelTranscriptionText;
-            TranscribeFileButton.IsEnabled = ModelStore.AllPresent();
-            UpdateReseparateButton();
-        }
+        },
+        failure => failure is null
+            ? "Puhujien erottelu peruutettu. Aiempi litterointi on ennallaan."
+            : $"Puhujien erottelu epäonnistui: {failure.Message}. Aiempi litterointi on ennallaan.");
+        TranscribeFileButton.IsEnabled = ModelStore.AllPresent();
     }
 
     /// <summary>Ottaa uudelleenerottelun napin käyttöön vain, kun se voi toimia, ja kertoo muuten työkaluvihjeessä, mikä puuttuu.</summary>
@@ -623,13 +617,13 @@ public partial class MainWindow : Window
 
     /// <summary>Syy, miksi puhujia ei voi nyt erotella uudelleen, tai null, kun se onnistuu.</summary>
     private string? ReseparateBlocker() =>
-        transcriptionCancellation is not null ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
+        activeRuns.Any ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
         : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
         : !File.Exists(transcriptAudioPath) ? "Äänitettä ei löydy, joten puhujia ei voi erotella uudelleen."
         : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy, joten puhujia ei voi erotella uudelleen."
         : null;
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => transcriptionCancellation?.Cancel();
+    private void OnCancelClick(object sender, RoutedEventArgs e) => activeRuns.CancelOldest();
 
     private void ShowTranscript(string text, string path)
     {
@@ -728,7 +722,7 @@ public partial class MainWindow : Window
         MoveLineMenu.Header = selectionLength > 0 ? "Siirrä valittu teksti puhujalle…" : "Siirrä puhujalle…";
         MoveLineMenu.ToolTip = spansLines ? SelectionSpansLinesHelp : null;
         System.Windows.Automation.AutomationProperties.SetHelpText(MoveLineMenu, spansLines ? SelectionSpansLinesHelp : string.Empty);
-        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && transcriptionCancellation is null && !spansLines;
+        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && !activeRuns.Any && !spansLines;
         if (!MoveLineMenu.IsEnabled) return;
         var speakers = TranscriptBuilder.Speakers(transcript);
         foreach (var speaker in speakers.Where(s => s != current))
@@ -771,7 +765,7 @@ public partial class MainWindow : Window
     {
         var moveSelection = selectionLength > 0;
         var wordTracks = moveSelection ? await LoadWordTracksAsync() : null;
-        if (transcriptPath is not { } path || transcript != shownTranscript || transcriptionCancellation is not null) return;
+        if (transcriptPath is not { } path || transcript != shownTranscript || activeRuns.Any) return;
         var text = moveSelection
             ? TranscriptBuilder.MoveSelection(transcript, lineIndex, selectionStart, selectionLength, speaker, wordTracks)
             : TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
@@ -1232,7 +1226,7 @@ public partial class MainWindow : Window
     private string? transcriptionStatus;
     private string generalStatus = IdleStatus;
     private const string IdleStatus = "Valmis";
-    private CancellationTokenSource? transcriptionCancellation;
+    private readonly ActiveRuns activeRuns = new();
     private readonly Settings settings = Settings.Load(Settings.DefaultPath);
     private readonly DispatcherTimer levelTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private const string CustomModelItem = "Oma tiedosto";
