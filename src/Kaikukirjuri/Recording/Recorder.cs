@@ -83,12 +83,16 @@ public sealed class Recorder : IDisposable
     /// <summary>Whether a <see cref="Faulted"/> reason concerns the microphone track.</summary>
     public static bool IsMicrophoneFault(string reason) => reason.StartsWith(MicrophoneFaultPrefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Starts both tracks. The microphone goes first, because an idle one can take a second to wake up, and tracks that
+    /// start at different times stay out of step for the whole recording.
+    /// </summary>
     public void Start()
     {
-        StartedAt = DateTime.Now;
         silencePlayer.Play();
-        speakerTrack.Start();
         microphoneTrack.Start();
+        speakerTrack.Start();
+        StartedAt = DateTime.Now;
     }
 
     /// <summary>
