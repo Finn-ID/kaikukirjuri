@@ -210,7 +210,7 @@ public partial class MainWindow : Window
             messages.Add($"Kesken jäänyt nauhoitus palautettiin: {string.Join(", ", saved.Select(Path.GetFileName))}. Litteroi se napista Litteroi tiedosto….");
         if (saved.Count < tracks.Count)
             messages.Add($"{tracks.Count - saved.Count} kesken jäänyttä nauhoitusta ei voitu palauttaa. Raidat ovat kansiossa {Path.GetTempPath()}");
-        ShowStatus(string.Join(" ", messages));
+        ShowTranscriptionStatus(string.Join(" ", messages));
     }
 
     /// <summary>
@@ -441,8 +441,11 @@ public partial class MainWindow : Window
         if (ModelStore.AllPresent())
             await TranscribeAsync(wav, recorderStartedAt);
         else
-            ShowTranscriptionStatus($"Äänite tallennettu: {Path.GetFileName(wav)}. Litteroi se napista Litteroi tiedosto…, kun mallit on ladattu.");
+            ShowTranscriptionStatus($"Äänite tallennettu: {Path.GetFileName(wav)}{FaultNote()}. Litteroi se napista Litteroi tiedosto…, kun mallit on ladattu.");
     }
+
+    /// <summary>Why the recording ended early or was saved to another folder, for example " – nauhoitus keskeytyi: …", or empty.</summary>
+    private string FaultNote() => faultReason is null ? "" : $" – {faultReason}";
 
     /// <summary>Vaihtaa tauon ja jatkamisen; raidat pysähtyvät ja jatkuvat yhtä aikaa, ja kello pysähtyy tauon ajaksi.</summary>
     private void OnPauseClick(object sender, RoutedEventArgs e)
@@ -589,7 +592,7 @@ public partial class MainWindow : Window
     private async Task TranscribeAsync(string wavPath, DateTime startedAt)
     {
         var warnings = new List<string>();
-        string Note() => (faultReason is null ? "" : $" – {faultReason}") + string.Concat(warnings.Select(w => $" – {w}"));
+        string Note() => FaultNote() + string.Concat(warnings.Select(w => $" – {w}"));
         var progress = new Progress<string>(message => ShowTranscriptionStatus(message + Note()));
         var warning = new Progress<string>(message =>
         {
