@@ -52,6 +52,26 @@ public class RecorderTests
     }
 
     [SkippableFact, Trait("Category", "Integration")]
+    public void Tracks_of_a_running_recording_can_be_recovered()
+    {
+        var microphone = AudioDevices.DefaultMicrophone();
+        var output = AudioDevices.DefaultOutput();
+        Skip.If(microphone is null || output is null, "no audio devices");
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var copy = Directory.CreateTempSubdirectory().FullName;
+
+        using var recorder = new Recorder(microphone!, output!, dir);
+        recorder.Start();
+        Thread.Sleep(2500);
+        foreach (var track in Directory.GetFiles(dir))
+            File.Copy(track, Path.Combine(copy, Path.GetFileName(track)));
+        var recording = RecordingRecovery.Save(Assert.Single(RecordingRecovery.FindInterrupted(copy)), copy);
+
+        using var reader = new WaveFileReader(recording!);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 1, 3);
+    }
+
+    [SkippableFact, Trait("Category", "Integration")]
     public void Dispose_without_stop_removes_temporary_tracks()
     {
         var microphone = AudioDevices.DefaultMicrophone();
