@@ -17,6 +17,16 @@ public class AtomicFileTests
     }
 
     [Fact]
+    public void A_file_name_of_the_greatest_length_can_be_written()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, new string('a', 251) + ".txt");
+
+        AtomicFile.Write(path, "text");
+
+        Assert.Equal("text", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void The_replaced_file_is_kept_when_a_backup_path_is_given()
     {
         var folder = Directory.CreateTempSubdirectory().FullName;

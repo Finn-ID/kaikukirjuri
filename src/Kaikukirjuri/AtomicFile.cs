@@ -21,7 +21,7 @@ internal static class AtomicFile
     /// <exception cref="UnauthorizedAccessException">The file is read-only or the folder is protected.</exception>
     public static void Write(string path, string text, Encoding? encoding = null, string? backupPath = null)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var temporary = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
         try
         {
             File.WriteAllText(temporary, text, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
