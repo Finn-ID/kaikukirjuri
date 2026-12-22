@@ -20,12 +20,12 @@ namespace Kaikukirjuri.Transcription;
 public static class ModelUpdates
 {
     /// <summary>
-    /// Palauttaa mallit, joiden lähteen sha256 eroaa paikallisesta. Paikallinen sha256 lasketaan vain,
-    /// kun lähde kertoo sha256-muotoisen tunnisteen. Malli ohitetaan, jos tunnistetta ei saada tai
-    /// paikallista tiedostoa ei voi lukea, koska tarkistus on vapaaehtoinen eikä saa häiritä käyttöä.
-    /// A version that the user has gone back from is skipped too: it is the one kept as the previous version.
+    /// Returns the models whose source has another sha256 than the local file. The local sha256 is calculated only when
+    /// the source gives an identifier in the sha256 form. A model is skipped when there is no identifier or the local file
+    /// cannot be read, because the check is optional and must not disturb the user. A version that the user has gone back
+    /// from is skipped too: it is the one kept as the previous version.
     /// </summary>
-    /// <param name="fetchRemoteSha256">Hakee osoitteen sha256:n tai palauttaa null, jos sitä ei saada.</param>
+    /// <param name="fetchRemoteSha256">Fetches the sha256 of an address, or returns null when it is not available.</param>
     public static async Task<IReadOnlyList<ModelFile>> FindOutdatedAsync(
         IEnumerable<ModelFile> models, Func<string, CancellationToken, Task<string?>> fetchRemoteSha256, CancellationToken ct)
     {
