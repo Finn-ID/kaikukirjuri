@@ -61,7 +61,7 @@ public static class TranscriptionJob
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
-            var (micSpans, speakerSpans) = await diarization;
+            var (micSpans, speakerSpans) = await diarization.WaitAsync(ct);
 
             status.Report("Litteroi… yhdistetään");
             var merged = LabelAndMerge(mine, theirs, micSpans, speakerSpans, room);
