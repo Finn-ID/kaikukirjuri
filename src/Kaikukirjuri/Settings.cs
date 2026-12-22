@@ -20,6 +20,9 @@ public sealed class Settings
     public string? OutputId { get; set; }
     public string? WhisperModelPath { get; set; }
 
+    /// <summary>Names of unused model files that the user has chosen to keep; the app does not suggest removing them.</summary>
+    public List<string> KeptModelFiles { get; set; } = [];
+
     /// <summary>Nimet ja termit, jotka annetaan Whisperille vihjeeksi (esim. "Finn-ID, Matti Meikäläinen, WAV").</summary>
     public string? Vocabulary { get; set; }
 

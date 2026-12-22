@@ -36,7 +36,7 @@ public class ModelStoreTests : IDisposable
 
         Assert.Equal("new", File.ReadAllText(model));
         Assert.Equal(Sha256Of("new"), File.ReadAllText(ModelStore.Sha256PathOf(model)));
-        Assert.Empty(ModelStore.PreviousModelsOf([model]));
+        Assert.Empty(Unused());
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class ModelStoreTests : IDisposable
         await DownloadAsync("first", null);
         await DownloadAsync("second", null);
         await DownloadAsync("third", null);
-        Assert.Equal(new[] { model }, ModelStore.PreviousModelsOf([model]).Select(m => m.ModelPath));
+        Assert.Equal(model, Assert.Single(Unused()).ReplacedBy);
 
         ModelStore.RestorePrevious(model);
         Assert.Equal(("second", "third"), (File.ReadAllText(model), File.ReadAllText(ModelStore.PreviousPathOf(model))));
@@ -77,6 +77,55 @@ public class ModelStoreTests : IDisposable
         Assert.Empty(await OutdatedWhenSourceHas("good"));
         Assert.Empty(await OutdatedWhenSourceHas("bad"));
         Assert.Single(await OutdatedWhenSourceHas("newer"));
+
+        Assert.False(await ModelStore.RemoveAsync(Unused().Single(), _ => { }, CancellationToken.None));
+        Assert.True(await ModelStore.RemoveAsync(Unused().Single(), File.Delete, CancellationToken.None));
+
+        Assert.Empty(Unused());
+        Assert.Empty(await OutdatedWhenSourceHas("bad"));
+        Assert.Single(await OutdatedWhenSourceHas("newer"));
+    }
+
+    [Fact]
+    public void Only_optional_models_that_are_not_in_use_are_listed()
+    {
+        var used = NewFile("used.bin");
+        var other = NewFile("other.bin");
+
+        var unused = ModelStore.UnusedModelsOf([used, other], [used, other, Path.Combine(folder, "missing.bin")], inUse: used);
+
+        Assert.Equal(new UnusedModel(other, null), Assert.Single(unused));
+        Assert.False(unused[0].CanRestore);
+    }
+
+    [Fact]
+    public void A_model_in_use_through_a_linked_folder_is_not_listed()
+    {
+        var linked = NewFile("used.bin");
+        var otherPath = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "link")).FullName, "used.bin");
+        File.Copy(linked, otherPath);
+
+        Assert.Empty(ModelStore.UnusedModelsOf([], [linked], inUse: otherPath));
+        Assert.Single(ModelStore.UnusedModelsOf([], [linked], inUse: Path.Combine(folder, "gone.bin")));
+    }
+
+    [Fact]
+    public async Task Removal_is_suggested_only_after_the_trial_period_and_not_for_a_kept_file()
+    {
+        await DownloadAsync("old", null);
+        File.SetLastWriteTimeUtc(model, DateTime.UtcNow.AddYears(-1));
+        await DownloadAsync("new", null);
+        var afterTrial = DateTime.UtcNow + ModelStore.TrialPeriod + TimeSpan.FromMinutes(1);
+        var previous = Unused().Single();
+
+        Assert.Null(ModelStore.SuggestedForRemoval(Unused(), [], DateTime.UtcNow));
+        Assert.Equal(previous, ModelStore.SuggestedForRemoval(Unused(), [], afterTrial));
+        Assert.Null(ModelStore.SuggestedForRemoval(Unused(), [previous.FileName], afterTrial));
+        Assert.Null(ModelStore.SuggestedForRemoval([new UnusedModel(model, null)], [], afterTrial));
+
+        File.SetLastWriteTimeUtc(ModelStore.PreviousPathOf(model), DateTime.UtcNow.AddYears(-1));
+        ModelStore.RestorePrevious(model);
+        Assert.Null(ModelStore.SuggestedForRemoval(Unused(), [], DateTime.UtcNow));
     }
 
     public ModelStoreTests() => model = Path.Combine(folder, "model.bin");
@@ -87,6 +136,15 @@ public class ModelStoreTests : IDisposable
     {
         using var http = new HttpClient(new FixedAnswer(content));
         await ModelStore.DownloadAsync(http, new ModelFile(model, Url), (_, _) => Task.FromResult(publishedSha256), new Progress<(string, double)>(), CancellationToken.None);
+    }
+
+    private IReadOnlyList<UnusedModel> Unused() => ModelStore.UnusedModelsOf([model], [], model);
+
+    private string NewFile(string name)
+    {
+        var path = Path.Combine(folder, name);
+        File.WriteAllText(path, name);
+        return path;
     }
 
     private Task<IReadOnlyList<ModelFile>> OutdatedWhenSourceHas(string content) =>

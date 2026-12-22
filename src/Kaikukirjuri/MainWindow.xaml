@@ -239,6 +239,12 @@
                     </StackPanel>
                     <Button x:Name="CancelButton" Content="Peruuta litterointi" Click="OnCancelClick" Margin="16,0,0,0" Visibility="Collapsed" />
                 </StackPanel>
+                <DockPanel x:Name="ModelRemovalPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                    <Button DockPanel.Dock="Right" Content="Säilytä" Click="OnKeepModelClick" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Tätä tiedostoa ei ehdoteta enää poistettavaksi." />
+                    <Button DockPanel.Dock="Right" Content="Poista" Click="OnRemoveModelClick" Margin="16,0,0,0" VerticalAlignment="Top" ToolTip="Siirtää tiedoston roskakoriin." />
+                    <TextBlock Text="{Binding StringFormat='Vanha malli ei ole enää käytössä tässä sovelluksessa: {0}'}" ToolTip="{Binding Path=Path}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 <!-- Mikrofoniohje: näkyy, kun nauhoitus ei käynnisty, mikrofoniraita katkeaa tai mikrofoni on mykkä. -->
                 <DockPanel x:Name="MicrophoneHelpPanel" Margin="0,8,0,0" Visibility="Collapsed">
                     <Button x:Name="MicrophoneHelpButton" DockPanel.Dock="Right" Click="OnOpenMicrophoneSettingsClick" Margin="16,0,0,0" VerticalAlignment="Top" />
@@ -448,15 +454,21 @@
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Mallikansio" VerticalAlignment="Center" Margin="0,0,16,8" />
                         <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="ModelFolderBox" IsReadOnly="True" Margin="0,0,0,8" AutomationProperties.Name="Mallikansio" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="PreviousModelsLabel" Text="Edelliset mallit" Margin="0,4,16,8" Visibility="Collapsed" />
-                        <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="PreviousModelsList" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="Edelliset mallit">
+                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="UnusedModelsLabel" Text="Käyttämättömät mallit" Margin="0,4,16,8" Visibility="Collapsed" />
+                        <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="UnusedModelsList" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="Käyttämättömät mallit">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,0,8">
-                                        <Button DockPanel.Dock="Right" Content="Palaa tähän" Click="OnRestoreModelClick" Margin="8,0,0,0"
+                                        <Button DockPanel.Dock="Right" Content="Poista" Click="OnRemoveModelClick" Margin="8,0,0,0" ToolTip="Siirtää tiedoston roskakoriin." />
+                                        <Button x:Name="RestoreButton" DockPanel.Dock="Right" Content="Palaa tähän" Click="OnRestoreModelClick" Margin="8,0,0,0"
                                                 ToolTip="Ottaa päivitystä edeltäneen version takaisin käyttöön. Nykyinen versio jää talteen." />
-                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding}" ToolTip="{Binding Path=Path}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                     </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding CanRestore}" Value="False">
+                                            <Setter TargetName="RestoreButton" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

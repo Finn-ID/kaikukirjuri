@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
+using Microsoft.VisualBasic.FileIO;
 
 namespace Kaikukirjuri.Transcription;
 
@@ -75,17 +76,57 @@ public static class ModelStore
         await DownloadAsync(http, model, ModelUpdates.FetchSha256Async, progress, ct);
     }
 
-    /// <summary>Models whose replaced version is still on disk, so that the user can go back to it.</summary>
-    public static IReadOnlyList<PreviousModel> PreviousModels() => PreviousModelsOf(UpdatableModels().Select(m => m.Path));
+    /// <summary>
+    /// The files in the model folder that the app does not use: replaced versions of the models, and speech models from
+    /// the menu other than the default and the chosen one. Files that the app does not know are never listed.
+    /// </summary>
+    /// <param name="chosenPath">The speech model in the settings; null means the default.</param>
+    public static IReadOnlyList<UnusedModel> UnusedModels(string? chosenPath) =>
+        UnusedModelsOf(UpdatableModels().Select(m => m.Path), WhisperModels.Skip(1).Select(PathOf), chosenPath ?? WhisperPath);
 
-    /// <summary>The models among <paramref name="paths"/> that have a replaced version next to them.</summary>
-    internal static IReadOnlyList<PreviousModel> PreviousModelsOf(IEnumerable<string> paths) =>
-        paths.Where(path => File.Exists(PreviousPathOf(path))).Select(path => new PreviousModel(path)).ToList();
+    /// <summary>The unused files among the given ones, see <see cref="UnusedModels"/>.</summary>
+    /// <param name="updatable">Models that may have a replaced version next to them.</param>
+    /// <param name="optional">Models that are needed only when one of them is <paramref name="inUse"/>.</param>
+    internal static IReadOnlyList<UnusedModel> UnusedModelsOf(IEnumerable<string> updatable, IEnumerable<string> optional, string inUse) =>
+    [
+        .. updatable.Where(path => File.Exists(PreviousPathOf(path))).Select(path => new UnusedModel(PreviousPathOf(path), path)),
+        .. optional.Where(path => File.Exists(path) && !IsSameFile(path, inUse)).Select(path => new UnusedModel(path, null)),
+    ];
+
+    /// <summary>
+    /// The first replaced version that the app may suggest removing: the version that replaced it has been on this
+    /// computer for <see cref="TrialPeriod"/>, so the user has had time to notice if the text got worse, and the user has
+    /// not chosen to keep the file. Null when there is nothing to suggest.
+    /// </summary>
+    /// <param name="keptFiles">File names that the user has chosen to keep.</param>
+    public static UnusedModel? SuggestedForRemoval(IEnumerable<UnusedModel> unused, IReadOnlyCollection<string> keptFiles, DateTime nowUtc) =>
+        unused.FirstOrDefault(model => model.ReplacedBy is { } replacedBy && !keptFiles.Contains(model.FileName)
+            && File.Exists(replacedBy) && File.GetLastWriteTimeUtc(replacedBy) <= nowUtc - TrialPeriod);
+
+    /// <summary>
+    /// Moves an unused model to the Recycle Bin. When the file does not fit there, Windows asks before deleting it for
+    /// good. The checksum of a replaced version stays, so that a version the user has gone back from is not offered again.
+    /// </summary>
+    /// <returns>False when the user answered no to Windows, and the file is still there.</returns>
+    /// <exception cref="IOException">The file is in use.</exception>
+    public static Task<bool> MoveToRecycleBinAsync(UnusedModel model, CancellationToken ct) =>
+        RemoveAsync(model, path => FileSystem.DeleteFile(path, UIOption.AllDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing), ct);
+
+    /// <summary>Removes an unused model with <paramref name="delete"/>, which may leave the file in place.</summary>
+    internal static async Task<bool> RemoveAsync(UnusedModel model, Action<string> delete, CancellationToken ct)
+    {
+        if (model.CanRestore) await ModelUpdates.TryLocalSha256Async(model.Path, ct);
+        delete(model.Path);
+        if (File.Exists(model.Path)) return false;
+        if (!model.CanRestore) File.Delete(Sha256PathOf(model.Path));
+        return true;
+    }
 
     /// <summary>
     /// Swaps a model with its replaced version. The version that was in use becomes the replaced one, so a second call
     /// undoes the first. The checksums are deleted before the swap, because a crash in the middle must not leave a wrong
-    /// one; they are calculated again when they are needed.
+    /// one; they are calculated again when they are needed. The time of the restored file is set to now, so that its trial
+    /// period starts again, see <see cref="SuggestedForRemoval"/>.
     /// </summary>
     /// <example>
     /// <code>
@@ -101,6 +142,7 @@ public static class ModelStore
         File.Delete(Sha256PathOf(previous));
         File.Replace(previous, path, rejected);
         File.Move(rejected, previous);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
     }
 
     /// <summary>Where the replaced version of a model is kept.</summary>
@@ -179,6 +221,20 @@ public static class ModelStore
 
     private static ModelFile FileOf(WhisperModel model) => new(PathOf(model), model.Url);
 
+    /// <summary>
+    /// Whether two paths lead to the same file. A file with the same name, size and time counts as the same, because the
+    /// folder can also be reached through a link, which gives it another path.
+    /// </summary>
+    private static bool IsSameFile(string path, string other)
+    {
+        if (string.Equals(path, other, StringComparison.OrdinalIgnoreCase)) return true;
+        var (a, b) = (new FileInfo(path), new FileInfo(other));
+        return string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase) && b.Exists && a.Length == b.Length && a.LastWriteTimeUtc == b.LastWriteTimeUtc;
+    }
+
+    /// <summary>How long a new model is used before the app suggests removing the one it replaced.</summary>
+    internal static readonly TimeSpan TrialPeriod = TimeSpan.FromDays(14);
+
     private const string VadUrl = "https://huggingface.co/sandrohanea/whisper.net/resolve/v4/vad/ggml-silero-v6.2.0.bin";
     private const string FinnishNlpBase = "https://huggingface.co/Finnish-NLP/Finnish-finetuned-whisper-models-ggml-format/resolve/main/";
     private const string SegmentationUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx";
@@ -201,10 +257,18 @@ public sealed record WhisperModel(string Name, string FileName, string Url, doub
 /// <summary>Mallikansion tiedosto ja osoite, josta se ladataan.</summary>
 public sealed record ModelFile(string Path, string Url);
 
-/// <summary>A model whose replaced version is still on disk; shown to the user as the file name and the size.</summary>
-public sealed record PreviousModel(string ModelPath)
+/// <summary>
+/// A model file that the app does not use, and the model that has replaced it, or null when nothing has. Shown to the user
+/// as the name and the size.
+/// </summary>
+public sealed record UnusedModel(string Path, string? ReplacedBy)
 {
-    public string Name => Path.GetFileName(ModelPath);
+    public string FileName => System.IO.Path.GetFileName(Path);
 
-    public override string ToString() => $"{Name}, edellinen versio – {new FileInfo(ModelStore.PreviousPathOf(ModelPath)).Length / 1e9:0.00} Gt";
+    /// <summary>Whether the file is an earlier version of <see cref="ReplacedBy"/> and can take its place again.</summary>
+    public bool CanRestore => ReplacedBy is not null && Path == ModelStore.PreviousPathOf(ReplacedBy);
+
+    /// <summary>For example "ggml-large-v3.bin (3,10 Gt)" or "ggml-large-v3.bin, edellinen versio (3,10 Gt)".</summary>
+    public override string ToString() =>
+        $"{(CanRestore ? System.IO.Path.GetFileName(ReplacedBy) + ", edellinen versio" : FileName)} ({new FileInfo(Path).Length / 1e9:0.00} Gt)";
 }

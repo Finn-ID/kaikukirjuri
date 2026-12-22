@@ -188,7 +188,6 @@ public partial class MainWindow : Window
         MeetingModeBox.SelectedIndex = (int)settings.MeetingMode;
         ModelFolderBox.Text = ModelStore.Folder;
         ShowCurrentModel();
-        ShowPreviousModels();
         FillDevices();
         CheckModelUpdatesAfterStartup();
         await RecoverInterruptedRecordingsAsync();
@@ -253,6 +252,7 @@ public partial class MainWindow : Window
             foreach (var model in outdatedModels.ToList())
             {
                 await ModelStore.UpdateAsync(model, DownloadProgress(), CancellationToken.None);
+                ForgetKeptVersion(model.Path);
                 outdatedModels = outdatedModels.Where(m => m != model).ToList();
             }
             ShowStatus("Mallit päivitetty. Jos teksti huononee, voit palata edelliseen asetuksista.");
@@ -265,7 +265,7 @@ public partial class MainWindow : Window
         {
             RecordButton.IsEnabled = TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = true;
             ShowModelUpdateNotice();
-            ShowPreviousModels();
+            ShowUnusedModels();
         }
     }
 
@@ -280,28 +280,67 @@ public partial class MainWindow : Window
         return free;
     }
 
-    /// <summary>Lists in the settings the models that the user can go back to; the row is hidden when there are none.</summary>
-    private void ShowPreviousModels()
+    /// <summary>
+    /// Lists the unused model files in the settings, and suggests under the status row removing one that a newer model has
+    /// replaced. Both are hidden when there is nothing to show.
+    /// </summary>
+    private void ShowUnusedModels()
     {
-        var models = ModelStore.PreviousModels();
-        PreviousModelsList.ItemsSource = models;
-        PreviousModelsLabel.Visibility = PreviousModelsList.Visibility = models.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var unused = ModelStore.UnusedModels(settings.WhisperModelPath);
+        UnusedModelsList.ItemsSource = unused;
+        UnusedModelsLabel.Visibility = UnusedModelsList.Visibility = unused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var suggested = ModelStore.SuggestedForRemoval(unused, settings.KeptModelFiles, DateTime.UtcNow);
+        ModelRemovalPanel.DataContext = suggested;
+        ModelRemovalPanel.Visibility = suggested is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Lets the app suggest removing the replaced version of the model again, because it is now another version.</summary>
+    private void ForgetKeptVersion(string modelPath)
+    {
+        if (settings.KeptModelFiles.Remove(Path.GetFileName(ModelStore.PreviousPathOf(modelPath)))) SaveSettings();
+    }
+
+    /// <summary>Hides the suggestion to remove the file for good; the file can still be removed in the settings.</summary>
+    private void OnKeepModelClick(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not UnusedModel model) return;
+        settings.KeptModelFiles.Add(model.FileName);
+        SaveSettings();
+        ShowUnusedModels();
+    }
+
+    /// <summary>Moves the model of the clicked row or suggestion to the Recycle Bin.</summary>
+    private async void OnRemoveModelClick(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not UnusedModel model || !ModelFilesAreFree()) return;
+        try
+        {
+            if (await ModelStore.MoveToRecycleBinAsync(model, CancellationToken.None))
+                ShowStatus($"Siirretty roskakoriin: {model.FileName}. Levytila vapautuu, kun tyhjennät roskakorin.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowStatus($"Mallia ei voitu poistaa: {ex.Message}");
+        }
+        ShowUnusedModels();
     }
 
     /// <summary>Takes the previous version of the model on the clicked row into use.</summary>
     private void OnRestoreModelClick(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not PreviousModel model || !ModelFilesAreFree()) return;
+        if (((FrameworkElement)sender).DataContext is not UnusedModel { CanRestore: true, ReplacedBy: { } path } || !ModelFilesAreFree()) return;
         try
         {
-            ModelStore.RestorePrevious(model.ModelPath);
-            ShowStatus($"Edellinen versio käytössä: {model.Name}");
+            ModelStore.RestorePrevious(path);
+            ForgetKeptVersion(path);
+            ShowStatus($"Edellinen versio käytössä: {Path.GetFileName(path)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ShowStatus($"Edelliseen versioon ei voitu palata: {ex.Message}");
         }
-        ShowPreviousModels();
+        ShowUnusedModels();
     }
 
     /// <summary>Näyttää mallin latauksen edistymisen tilarivillä.</summary>
@@ -315,6 +354,7 @@ public partial class MainWindow : Window
         var customLabel = current is null ? $"Oma tiedosto: {Path.GetFileName(settings.WhisperModelPath)}" : CustomModelItem;
         ModelBox.ItemsSource = ModelStore.WhisperModels.Cast<object>().Append(customLabel).ToList();
         ModelBox.SelectedItem = (object?)current ?? customLabel;
+        ShowUnusedModels();
     }
 
     /// <summary>Katalogimallin valinta: ladataan, jos puuttuu, ja otetaan käyttöön vasta onnistuneen latauksen jälkeen.</summary>
