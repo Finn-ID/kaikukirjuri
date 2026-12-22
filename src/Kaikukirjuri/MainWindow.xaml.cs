@@ -106,6 +106,8 @@ public partial class MainWindow : Window
         activeRuns.CancelAll();
         StopPlayback();
         WhisperCache.Delete(transcriptAudioPath);
+        // A transcription that was cut short can have a cache of its own.
+        WhisperCache.DeleteLeftovers(App.AnotherInstanceIsRunning);
     }
 
     /// <summary>
