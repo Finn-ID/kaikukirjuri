@@ -84,9 +84,10 @@ public partial class MainWindow
 
     private void StartRecording()
     {
+        recordingProblem = null;
         if (MicrophoneBox.SelectedItem is not MMDevice microphone || OutputBox.SelectedItem is not MMDevice output)
         {
-            ShowStatus("Valitse mikrofoni ja äänilähtö.");
+            ShowRecordingProblem("Valitse mikrofoni ja äänilähtö.");
             return;
         }
         StopPlayback();
@@ -100,7 +101,7 @@ public partial class MainWindow
         {
             recorder?.Dispose();
             recorder = null;
-            ShowStatus($"Nauhoitusta ei voitu aloittaa: {ex.Message}");
+            ShowRecordingProblem($"Nauhoitusta ei voitu aloittaa: {ex.Message}");
             ShowMicrophoneHelp(true);
             return;
         }
@@ -187,7 +188,7 @@ public partial class MainWindow
         if (wav is null)
         {
             transcriptionStatus = null;
-            ShowStatus($"Nauhoitus pysäytetty, mutta {faultReason}");
+            ShowRecordingProblem($"Nauhoitus pysäytetty, mutta {faultReason}");
         }
         else
             transcriptionStatus = SavingStatus;
@@ -201,6 +202,16 @@ public partial class MainWindow
             ShowMicrophoneHelp(true);
         faultReason = $"nauhoitus keskeytyi: {reason}";
         await StopAndTranscribeAsync();
+    }
+
+    /// <summary>
+    /// Shows why a recording did not start or was not saved. The reason stays until the next recording starts or is
+    /// scheduled, so that the progress of a model download does not write over it.
+    /// </summary>
+    private void ShowRecordingProblem(string problem)
+    {
+        recordingProblem = problem;
+        RenderStatus();
     }
 
     private void SetRecordingUi(bool recording)
@@ -249,6 +260,7 @@ public partial class MainWindow
     private static readonly System.Windows.Media.Brush RecordingRed = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0x11, 0x23));
     private string? microphoneName;
     private string? faultReason;
+    private string? recordingProblem;
     private readonly DispatcherTimer levelTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private string? silenceWarning;
     private const uint EsContinuous = 0x80000000;

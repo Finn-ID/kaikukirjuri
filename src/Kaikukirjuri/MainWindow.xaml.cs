@@ -157,7 +157,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The status line: "Nauhoittaa", the transcription state and the general message (e.g. model download progress) are shown
+    /// The status line: "Nauhoittaa", a problem with a recording, the transcription state and the general message (e.g. model download progress) are shown
     /// at the same time; a plain "Valmis" is shown only when nothing else is going on.
     /// </summary>
     private void RenderStatus()
@@ -166,6 +166,7 @@ public partial class MainWindow : Window
         if (IsRecording) parts.Add(recorder!.IsPaused ? "Tauolla" : "Nauhoittaa");
         if (IsRecording && silenceWarning is not null) parts.Add(silenceWarning);
         if (ScheduleStatus() is { } schedule) parts.Add(schedule);
+        if (recordingProblem is not null) parts.Add(recordingProblem);
         if (transcriptionStatus is not null) parts.Add(transcriptionStatus);
         if (generalStatus != IdleStatus || parts.Count == 0) parts.Add(generalStatus);
         StatusText.Text = string.Join(" · ", parts);

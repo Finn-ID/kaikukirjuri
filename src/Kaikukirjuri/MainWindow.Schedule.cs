@@ -40,6 +40,7 @@ public partial class MainWindow
         }
         scheduledStart = IsRecording ? null : start ?? now;
         scheduledEnd = end;
+        recordingProblem = null;
         SchedulePopup.IsOpen = false;
         ShowSchedule();
     }
@@ -66,7 +67,7 @@ public partial class MainWindow
                 break;
             case ScheduleStep.Miss:
                 scheduledStart = scheduledEnd = null;
-                ShowStatus("Ajastettu nauhoitus ei alkanut, koska sen lopetusaika oli jo mennyt.");
+                ShowRecordingProblem("Ajastettu nauhoitus ei alkanut, koska sen lopetusaika oli jo mennyt.");
                 ShowSchedule();
                 break;
             case ScheduleStep.Stop:
