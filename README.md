@@ -72,7 +72,8 @@ tarkistaa asennetusta sovelluksesta komennolla
 - Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää;
   myös NVIDIA toimii). Ilman sitä litterointi toimii prosessorilla, mutta
   noin viisi kertaa hitaammin.
-- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`) ja
+  saman verran lisää, kun päivitetyn mallin edellinen versio on tallessa
 
 ### Nopeus
 
@@ -153,7 +154,9 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
 
 1. Ensimmäisellä käynnistyksellä sovellus lataa mallit (noin 1,7 Gt). Jos
    lataus ei onnistu, tiedostot voi kopioida käsin asetuksissa näkyvään
-   mallikansioon. Minuutti käynnistyksen jälkeen sovellus tarkistaa
+   mallikansioon. Nauhoittaa voi jo latauksen aikana: litteroi äänite
+   latauksen jälkeen napista **Litteroi tiedosto…**.
+   Minuutti käynnistyksen jälkeen sovellus tarkistaa
    taustalla, onko Hugging Facessa uudempi versio ladatuista malleista.
    Jos on, tilarivillä näkyy nappi **Päivitä malli**. Päivitys ladataan
    kokonaan ennen vanhan mallin korvaamista, eikä sitä tehdä kesken
@@ -187,7 +190,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
 3. Paina **Nauhoita**. Tasopalkit näyttävät, että molemmilta raidoilta
    tulee ääntä; jos mikrofoni on mykkä 30 sekuntia (tai etäpalaverissa
    kaiuttimet minuutin), tilarivi huomauttaa siitä. Kone ei mene
-   lepotilaan nauhoituksen aikana.
+   lepotilaan nauhoituksen aikana. Jos sovellus tai kone sammuu kesken
+   nauhoituksen, sovellus palauttaa äänitteen seuraavassa käynnistyksessä
+   tallennuskansioon nimellä `… palautettu nauhoitus.wav`. Litteroi se
+   napista **Litteroi tiedosto…**.
 4. Paina **Pysäytä**. Litterointi valmistuu taustalla; tunnin palaveri vie
    vertailukoneella noin 12–13 minuuttia ja tehokkaammalla näytönohjaimella
    vähemmän (katso [Nopeus](#nopeus)).

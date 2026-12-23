@@ -76,6 +76,7 @@ checked on an installed copy with
   NVIDIA works too). Without it transcription runs on the CPU, about five
   times slower.
 - About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+  and as much again while the previous version of an updated model is kept
 
 ### Speed
 
@@ -152,7 +153,9 @@ näkymä** returns to the simple view. The chosen view is remembered.
 
 1. On first launch the app downloads the models (about 1.7 GB). If the
    download fails, the files can be copied manually to the model folder
-   shown in the settings. A minute after launch the app checks in the
+   shown in the settings. You can record while the models download: transcribe
+   the recording afterwards with **Litteroi tiedosto…** (transcribe file).
+   A minute after launch the app checks in the
    background whether Hugging Face has a newer version of the downloaded
    models, and if so shows an update button. The update is downloaded fully
    before the old model is replaced, and never during recording or
@@ -179,7 +182,10 @@ näkymä** returns to the simple view. The chosen view is remembered.
 3. Press record. Level meters show that sound is coming from both tracks; if
    the microphone is silent for 30 seconds (or the loudspeakers for a minute
    in a remote meeting), the status bar warns about it. The computer does
-   not go to sleep while recording.
+   not go to sleep while recording. If the app or the computer shuts down in
+   the middle of a recording, the app recovers the audio at the next start as
+   `… palautettu nauhoitus.wav` in the output folder. Transcribe it with
+   **Litteroi tiedosto…**.
 4. Press stop. Transcription runs in the background; a one-hour meeting
    takes about 12–13 minutes on the reference machine and less with a more
    powerful GPU (see [Speed](#speed)). The status bar and taskbar icon show progress, and
