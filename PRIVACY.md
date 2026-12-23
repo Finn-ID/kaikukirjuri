@@ -2,7 +2,7 @@
 
 **Suomi** | [English](#english)
 
-Voimassa 3.12.2026 alkaen. Koskee Kaikukirjuri-sovellusta, jonka julkaisee
+Voimassa 23.12.2026 alkaen. Koskee Kaikukirjuri-sovellusta, jonka julkaisee
 Finn-ID Oy (https://www.finn-id.fi).
 
 ## Mitä tietoja sovellus käsittelee
@@ -66,7 +66,7 @@ tai https://www.finn-id.fi.
 
 ## English
 
-Effective 3 December 2026. Applies to the Kaikukirjuri app published by
+Effective 23 December 2026. Applies to the Kaikukirjuri app published by
 Finn-ID Oy (https://www.finn-id.fi).
 
 ### What data the app handles
