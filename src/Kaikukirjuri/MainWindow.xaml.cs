@@ -157,8 +157,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The status line: "Nauhoittaa", a problem with a recording, the transcription state and the general message (e.g. model download progress) are shown
-    /// at the same time; a plain "Valmis" is shown only when nothing else is going on.
+    /// The status line: "Nauhoittaa", a problem with a recording, the transcription state and the general message (e.g.
+    /// model download progress) are shown at the same time; a plain "Valmis" is shown only when nothing else is going on.
     /// </summary>
     private void RenderStatus()
     {

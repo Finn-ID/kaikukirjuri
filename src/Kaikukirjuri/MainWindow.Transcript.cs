@@ -140,7 +140,7 @@ public partial class MainWindow
             FlashIfInactive();
             var unsaved = transcript;
             var copy = Confirm("Uusi litterointi on valmis, mutta edellisessä on tekstiä, jota ei voitu tallentaa. Kopioidaanko edellinen teksti leikepöydälle, ennen kuin uusi korvaa sen?\n\nJos vastaat Ei, tallentamaton teksti häviää.");
-            if (transcript == unsaved && (!copy || CopyToClipboard(UncertainWords.Clean(unsaved)))) return;
+            if (transcript == unsaved && (!copy || CopyToClipboard(UncertainWords.Clean(unsaved), "Edellinen teksti kopioitu leikepöydälle"))) return;
         }
     }
 
@@ -342,12 +342,12 @@ public partial class MainWindow
     }
 
     /// <summary>Copies plain text to the clipboard and reports the result on the status line. Returns false when it failed.</summary>
-    private bool CopyToClipboard(string text)
+    private bool CopyToClipboard(string text, string copiedMessage = "Kopioitu leikepöydälle")
     {
         try
         {
             Clipboard.SetText(text);
-            ShowStatus("Kopioitu leikepöydälle");
+            ShowStatus(copiedMessage);
             return true;
         }
         catch (System.Runtime.InteropServices.COMException)
