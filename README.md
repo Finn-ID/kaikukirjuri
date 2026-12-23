@@ -159,8 +159,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    Minuutti käynnistyksen jälkeen sovellus tarkistaa
    taustalla, onko Hugging Facessa uudempi versio ladatuista malleista.
    Jos on, tilarivillä näkyy nappi **Päivitä malli**. Päivitys ladataan
-   kokonaan ennen vanhan mallin korvaamista, eikä sitä tehdä kesken
-   nauhoituksen tai litteroinnin. Edellinen versio jää talteen: jos teksti
+   kokonaan ennen vanhan mallin korvaamista, eikä sitä voi aloittaa kesken
+   nauhoituksen tai litteroinnin. Nauhoitus voi alkaa päivityksen aikana,
+   myös ajastettuna, ja se litteroidaan, kun päivitys on päättynyt.
+   Edellinen versio jää talteen: jos teksti
    huononee, palaa siihen asetusten kohdasta **Käyttämättömät mallit**.
    Versioita voi verrata litteroimalla saman äänitteen uudelleen, sillä uusi
    teksti tallentuu omaan tiedostoonsa. Sovellus ei poista malleja itse.

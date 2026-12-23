@@ -26,6 +26,21 @@ public static class RecordingSchedule
         return candidate > after ? candidate : candidate.AddDays(1);
     }
 
+    /// <summary>
+    /// What the schedule calls for now. While the previous recording is being saved the answer is always to wait, so a
+    /// start that comes due meanwhile is late, not lost.
+    /// </summary>
+    /// <param name="start">The start time that has not been acted on yet, or null.</param>
+    /// <param name="end">The end time, or null when the recording is stopped by hand.</param>
+    /// <param name="recording">Whether a recording is running; it then counts as the scheduled one.</param>
+    /// <param name="saving">Whether a recording that has ended is still being saved.</param>
+    public static ScheduleStep Due(DateTime? start, DateTime? end, DateTime now, bool recording, bool saving)
+    {
+        if (saving || start > now) return ScheduleStep.Wait;
+        if (start is null) return end <= now ? ScheduleStep.Stop : ScheduleStep.Wait;
+        return end <= now && !recording ? ScheduleStep.Miss : ScheduleStep.Start;
+    }
+
     /// <summary>Formats a time for the status line: just the clock time for today, otherwise the date too.</summary>
     /// <example>
     /// <code>
@@ -36,4 +51,13 @@ public static class RecordingSchedule
         time.ToString(time.Date == today.Date ? "H.mm" : "d.M. 'klo' H.mm", CultureInfo.InvariantCulture);
 
     private static readonly string[] Formats = ["H.mm", "H:mm", "HH.mm", "HH:mm", "%H"];
+}
+
+/// <summary>What a schedule calls for at one moment; Miss means that the end time passed before the recording could start.</summary>
+public enum ScheduleStep
+{
+    Wait,
+    Start,
+    Miss,
+    Stop,
 }

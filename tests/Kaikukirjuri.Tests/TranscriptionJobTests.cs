@@ -90,6 +90,45 @@ public class TranscriptionJobTests
         Assert.Empty(Directory.GetFiles(dir, "*.txt"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Transcription_waits_for_a_model_update_and_starts_whether_it_succeeded_or_failed(bool succeeds)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        var update = new TaskCompletionSource();
+
+        var job = TranscriptionJob.RunAsync(wav, DateTime.Now, new TranscriptionOptions(null, dir), new Progress<string>(), CancellationToken.None, modelUpdate: update.Task);
+        await Task.Delay(300);
+        Assert.False(job.IsCompleted);
+        Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+
+        if (succeeds) update.SetResult();
+        else update.SetException(new IOException());
+        var (_, path) = await job.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_transcription_that_waits_for_a_model_update_writes_nothing_and_lets_the_next_one_run()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        using var cts = new CancellationTokenSource();
+        var options = new TranscriptionOptions(null, dir);
+        var waiting = TranscriptionJob.RunAsync(wav, DateTime.Now, options, new Progress<string>(), cts.Token, modelUpdate: new TaskCompletionSource().Task);
+
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+        await TranscriptionJob.RunAsync(wav, DateTime.Now, options, new Progress<string>(), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public async Task Recording_shorter_than_a_second_gives_a_note_instead_of_transcription()
     {

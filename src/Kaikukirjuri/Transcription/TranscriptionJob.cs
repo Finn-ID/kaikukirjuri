@@ -23,12 +23,13 @@ public static class TranscriptionJob
 {
     /// <param name="fraction">Progress of the Whisper stage 0–1 (e.g. for the taskbar progress bar); optional.</param>
     /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
+    /// <param name="modelUpdate">An update that is replacing model files; no model is read before it has ended, whether it succeeded or failed. Null when there is none.</param>
     /// <returns>
     /// The text for the view, with uncertain words and uncertain speaker lines marked with the
     /// <see cref="UncertainWords"/> and <see cref="UncertainSpeakers"/> marks, and the path of the
     /// saved file; the file has the same text without the marks.
     /// </returns>
-    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null)
+    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null, Task? modelUpdate = null)
     {
         warnings ??= status;
         if (Queue.CurrentCount == 0)
@@ -38,6 +39,12 @@ public static class TranscriptionJob
         var pending = Task.CompletedTask;
         try
         {
+            if (modelUpdate is { IsCompleted: false })
+            {
+                status.Report("Litterointi odottaa mallin päivitystä ja alkaa itsestään sen jälkeen");
+                await modelUpdate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                ct.ThrowIfCancellationRequested();
+            }
             var (microphone, speakers) = ReadAudio(wavPath);
             var duration = TimeSpan.FromSeconds((double)speakers.Length / SampleRate);
             if (duration < MinimumDuration)

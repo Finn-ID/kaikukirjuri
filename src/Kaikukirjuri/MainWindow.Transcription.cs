@@ -11,8 +11,8 @@ namespace Kaikukirjuri;
 public partial class MainWindow
 {
     /// <summary>
-    /// Transcribes a recording in the background. Progress is shown on the status line and on the taskbar icon; completion
-    /// and an error flash the taskbar button if the window is not active.
+    /// Transcribes a recording in the background, after a running model update. Progress is shown on the status line and
+    /// on the taskbar icon; completion and an error flash the taskbar button if the window is not active.
     /// </summary>
     private async Task TranscribeAsync(string wavPath, DateTime startedAt)
     {
@@ -28,7 +28,7 @@ public partial class MainWindow
         await RunCancellableAsync(CancelTranscriptionText, async ct =>
         {
             var options = CurrentOptions();
-            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, ct, fraction, warning));
+            var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, ct, fraction, warning, modelUpdate));
             StopPlayback();
             WhisperCache.Delete(transcriptAudioPath, keptAudioPath: wavPath);
             transcriptAudioPath = wavPath;
@@ -133,6 +133,7 @@ public partial class MainWindow
     /// <summary>The reason why the speakers cannot be separated again now, or null when it can be done.</summary>
     private string? ReseparateBlocker() =>
         activeRuns.Any ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
+        : !modelUpdate.IsCompleted ? "Odota, että mallin päivitys päättyy."
         : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
         : !File.Exists(transcriptAudioPath) ? "Äänitettä ei löydy, joten puhujia ei voi erotella uudelleen."
         : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy, joten puhujia ei voi erotella uudelleen."

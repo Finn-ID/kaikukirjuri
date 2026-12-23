@@ -54,7 +54,8 @@ public partial class MainWindow
     private async Task StopAndTranscribeAsync()
     {
         if (await StopRecordingAsync() is not { } wav) return;
-        if (ModelStore.AllPresent())
+        // A model file can be missing for a moment while an update replaces it, and the transcription waits for the update anyway.
+        if (!modelUpdate.IsCompleted || ModelStore.AllPresent())
             await TranscribeAsync(wav, recorderStartedAt);
         else
             ShowTranscriptionStatus($"Äänite tallennettu: {Path.GetFileName(wav)}{FaultNote()}. Litteroi se napista Litteroi tiedosto…, kun mallit on ladattu.");
@@ -114,12 +115,13 @@ public partial class MainWindow
 
     /// <summary>
     /// Stops the recording and merges the tracks on a background thread, so that the status line reports the saving at once
-    /// and the window does not freeze. The record button is disabled while merging. Returns the path of the WAV or null.
+    /// and the window does not freeze. The record button is disabled while merging. An end time is forgotten, unless it
+    /// belongs to a scheduled recording that has not started yet. Returns the path of the WAV or null.
     /// </summary>
     private async Task<string?> StopRecordingAsync()
     {
         levelTimer.Stop();
-        scheduledEnd = null;
+        if (scheduledStart is null) scheduledEnd = null;
         saving = true;
         RecordButton.IsEnabled = PauseButton.IsEnabled = false;
         ShowTranscriptionStatus(SavingStatus);

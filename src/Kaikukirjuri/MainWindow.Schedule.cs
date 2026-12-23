@@ -49,30 +49,28 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Starts and stops a scheduled recording. If the recording cannot be started (the models are being downloaded or
-    /// the previous recording is being saved), the reason is shown on the status line and the end time is no longer waited for.
+    /// Starts and stops a scheduled recording, see <see cref="RecordingSchedule.Due"/>. A recording that is already
+    /// running at the start time goes on as the scheduled one.
     /// </summary>
     private async void OnScheduleTick(object? sender, EventArgs e)
     {
-        var now = DateTime.Now;
-        if (scheduledStart <= now)
+        switch (RecordingSchedule.Due(scheduledStart, scheduledEnd, DateTime.Now, recorder is not null, saving))
         {
-            scheduledStart = null;
-            if (recorder is null && !RecordButton.IsEnabled)
-            {
+            case ScheduleStep.Start:
+                scheduledStart = null;
+                if (recorder is null) StartRecording();
+                ShowSchedule();
+                break;
+            case ScheduleStep.Miss:
+                scheduledStart = scheduledEnd = null;
+                ShowStatus("Ajastettu nauhoitus ei alkanut, koska sen lopetusaika oli jo mennyt.");
+                ShowSchedule();
+                break;
+            case ScheduleStep.Stop:
                 scheduledEnd = null;
-                ShowStatus("Ajastettu nauhoitus ei alkanut, koska mallien lataus tai äänitteen tallennus oli kesken.");
-            }
-            else if (recorder is null)
-                StartRecording();
-            ShowSchedule();
-        }
-        if (scheduledEnd <= now && scheduledStart is null)
-        {
-            scheduledEnd = null;
-            ShowSchedule();
-            if (recorder is not null && !saving)
-                await StopAndTranscribeAsync();
+                ShowSchedule();
+                if (recorder is not null) await StopAndTranscribeAsync();
+                break;
         }
     }
 

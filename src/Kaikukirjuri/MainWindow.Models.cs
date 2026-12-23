@@ -37,13 +37,31 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Downloads the updated models one at a time. Does not start during a recording or transcription, and recording
-    /// and transcription are blocked during the update, so that a file in use is not replaced.
+    /// Updates the models. Does not start during a recording or transcription. A recording can start during the update,
+    /// because it does not use the models, and its transcription waits for <see cref="modelUpdate"/>, so that a file in
+    /// use is not replaced.
     /// </summary>
     private async void OnUpdateModelsClick(object sender, RoutedEventArgs e)
     {
         if (!ModelFilesAreFree()) return;
-        RecordButton.IsEnabled = TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = false;
+        modelUpdate = UpdateModelsAsync();
+        UpdateModelControls();
+        await modelUpdate;
+        UpdateModelControls();
+        ShowModelUpdateNotice();
+        ShowUnusedModels();
+    }
+
+    /// <summary>Turns off the controls that read or change model files while the models are being updated, and back on after it.</summary>
+    private void UpdateModelControls()
+    {
+        TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = modelUpdate.IsCompleted;
+        UpdateReseparateButton();
+    }
+
+    /// <summary>Downloads the updated models one at a time and tells the result on the status line; a failure ends the update but is not thrown.</summary>
+    private async Task UpdateModelsAsync()
+    {
         try
         {
             foreach (var model in outdatedModels.ToList())
@@ -58,12 +76,6 @@ public partial class MainWindow
         {
             ShowStatus($"Mallin päivitys epäonnistui, vanha malli on yhä käytössä: {ex.Message}");
         }
-        finally
-        {
-            RecordButton.IsEnabled = TranscribeFileButton.IsEnabled = ModelBox.IsEnabled = ModelUpdateButton.IsEnabled = true;
-            ShowModelUpdateNotice();
-            ShowUnusedModels();
-        }
     }
 
     /// <summary>
@@ -72,7 +84,7 @@ public partial class MainWindow
     /// </summary>
     private bool ModelFilesAreFree()
     {
-        var free = recorder is null && !saving && !activeRuns.Any && RecordButton.IsEnabled && TranscribeFileButton.IsEnabled && ModelBox.IsEnabled;
+        var free = recorder is null && !saving && !activeRuns.Any && modelUpdate.IsCompleted && TranscribeFileButton.IsEnabled && ModelBox.IsEnabled;
         if (!free) ShowStatus("Malleja voi muuttaa, kun nauhoitus, litterointi ja mallin lataus ovat päättyneet.");
         return free;
     }
@@ -219,5 +231,8 @@ public partial class MainWindow
 
     private const string CustomModelItem = "Oma tiedosto";
     private IReadOnlyList<ModelFile> outdatedModels = [];
+
+    /// <summary>The latest update of the models; completed when none is running.</summary>
+    private Task modelUpdate = Task.CompletedTask;
     private static readonly TimeSpan UpdateCheckDelay = TimeSpan.FromMinutes(1);
 }

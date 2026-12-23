@@ -158,8 +158,10 @@ näkymä** returns to the simple view. The chosen view is remembered.
    A minute after launch the app checks in the
    background whether Hugging Face has a newer version of the downloaded
    models, and if so shows an update button. The update is downloaded fully
-   before the old model is replaced, and never during recording or
-   transcription. The previous version is kept: if the text gets worse, go
+   before the old model is replaced, and it cannot be started during recording
+   or transcription. A recording can start during the update, also by schedule,
+   and is transcribed when the update has ended.
+   The previous version is kept: if the text gets worse, go
    back to it under **Käyttämättömät mallit** (unused models) in the settings.
    To compare versions, transcribe the same recording again; the new text gets
    its own file. The app never deletes models by itself. After two weeks it
