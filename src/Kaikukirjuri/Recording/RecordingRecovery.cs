@@ -36,8 +36,6 @@ public static class RecordingRecovery
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
         {
-            // File.Delete throws when the folder does not exist, for example on a network drive that is not connected.
-            if (File.Exists(target)) File.Delete(target);
             return null;
         }
         Recorder.DeleteTracks(microphoneTrack, SpeakerTrackOf(microphoneTrack));

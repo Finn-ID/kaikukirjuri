@@ -53,6 +53,23 @@ public class RecordingRecoveryTests
     }
 
     [Fact]
+    public void A_merge_that_fails_halfway_leaves_no_recording()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        var left = Path.Combine(temp, "kaikukirjuri-1-mic.wav");
+        var right = Path.Combine(temp, "kaikukirjuri-1-spk.wav");
+        var target = Path.Combine(temp, "t nauhoitus.wav");
+        WriteTrack(left);
+        WriteTrack(right);
+        using var unreadableEnd = new FileStream(right, FileMode.Open, FileAccess.Read, FileShare.Read);
+        unreadableEnd.Lock(40000, 1000);
+
+        Assert.ThrowsAny<IOException>(() => Recorder.MergeToStereo(left, right, target));
+
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
     public void Tracks_are_kept_when_the_output_folder_is_not_available()
     {
         var temp = Directory.CreateTempSubdirectory().FullName;

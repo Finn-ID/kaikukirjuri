@@ -155,6 +155,10 @@ public sealed class Recorder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Merges the two mono tracks into a stereo WAV. If that fails halfway, for example on a full disk, the unfinished
+    /// file is deleted, so that nobody takes it for a whole recording.
+    /// </summary>
     // shortcut: the tracks are aligned by counting samples, not by hardware timestamps; the clocks of different audio devices
     // can drift seconds in an hour. Change to QPC timestamps if the drift causes trouble in practice.
     internal static void MergeToStereo(string leftPath, string rightPath, string targetPath)
@@ -165,7 +169,15 @@ public sealed class Recorder : IDisposable
         stereo.ConnectInputToOutput(0, 0);
         stereo.ConnectInputToOutput(1, 1);
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
-        WaveFileWriter.CreateWaveFile(targetPath, stereo);
+        try
+        {
+            WaveFileWriter.CreateWaveFile(targetPath, stereo);
+        }
+        catch
+        {
+            File.Delete(targetPath);
+            throw;
+        }
     }
 
     private readonly TrackRecorder microphoneTrack;
