@@ -8,7 +8,7 @@ namespace Kaikukirjuri;
 /// <summary>The part of the window that starts and stops a recording at a chosen time.</summary>
 public partial class MainWindow
 {
-    /// <summary>Avaa ajastuksen valitun napin alle nykyisillä ajoilla; käynnissä olevalle nauhoitukselle voi antaa vain lopetusajan.</summary>
+    /// <summary>Opens the scheduling popup below the chosen button with the current times; a running recording can only be given an end time.</summary>
     private void OnScheduleClick(object sender, RoutedEventArgs e)
     {
         ScheduleStartBox.Text = scheduledStart?.ToString("H.mm", CultureInfo.InvariantCulture) ?? "";
@@ -20,8 +20,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Tallentaa ajastuksen. Tyhjä alkuaika ilman käynnissä olevaa nauhoitusta aloittaa nauhoituksen heti, jotta
-    /// käyttäjä voi aloittaa nauhoituksen ja kertoa samalla, milloin se loppuu.
+    /// Saves the schedule. An empty start time without a running recording starts the recording at once, so that
+    /// the user can start a recording and say at the same time when it ends.
     /// </summary>
     private void OnScheduleSaveClick(object sender, RoutedEventArgs e)
     {
@@ -49,8 +49,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Aloittaa ja lopettaa ajastetun nauhoituksen. Jos nauhoitusta ei voi aloittaa (mallit latautuvat tai
-    /// edellistä äänitettä tallennetaan), syy näytetään tilarivillä eikä lopetusaikaa enää odoteta.
+    /// Starts and stops a scheduled recording. If the recording cannot be started (the models are loading or
+    /// the previous recording is being saved), the reason is shown on the status line and the end time is no longer waited for.
     /// </summary>
     private async void OnScheduleTick(object? sender, EventArgs e)
     {
@@ -76,7 +76,7 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Käynnistää ajastimen vain, kun jotain on ajastettu, ja estää lepotilan ennen ajastettua alkua.</summary>
+    /// <summary>Runs the timer only when something is scheduled, and prevents sleep before a scheduled start.</summary>
     private void ShowSchedule()
     {
         scheduleTimer.IsEnabled = scheduledStart is not null || scheduledEnd is not null;
@@ -84,7 +84,7 @@ public partial class MainWindow
         RenderStatus();
     }
 
-    /// <summary>Ajastuksen kuvaus tilariville, esim. "Ajastettu: alkaa 14.00, päättyy 15.30", tai null.</summary>
+    /// <summary>A description of the schedule for the status line, e.g. "Ajastettu: alkaa 14.00, päättyy 15.30", or null.</summary>
     private string? ScheduleStatus()
     {
         var today = DateTime.Today;

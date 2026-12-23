@@ -64,7 +64,7 @@ public partial class MainWindow
     /// <summary>Why the recording ended early or was saved to another folder, for example " – nauhoitus keskeytyi: …", or empty.</summary>
     private string FaultNote() => faultReason is null ? "" : $" – {faultReason}";
 
-    /// <summary>Vaihtaa tauon ja jatkamisen; raidat pysähtyvät ja jatkuvat yhtä aikaa, ja kello pysähtyy tauon ajaksi.</summary>
+    /// <summary>Switches between pause and resume; the tracks stop and resume at the same time, and the clock stops for the duration of the pause.</summary>
     private void OnPauseClick(object sender, RoutedEventArgs e)
     {
         if (recorder is null) return;
@@ -114,8 +114,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Pysäyttää nauhoituksen ja yhdistää raidat taustasäikeessä, jotta tilarivi kertoo tallennuksesta heti
-    /// eikä ikkuna jähmety. Nauhoita-nappi on poissa käytöstä yhdistämisen ajan. Palauttaa WAV:n polun tai null.
+    /// Stops the recording and merges the tracks on a background thread, so that the status line reports the saving at once
+    /// and the window does not freeze. The record button is disabled while merging. Returns the path of the WAV or null.
     /// </summary>
     private async Task<string?> StopRecordingAsync()
     {
@@ -148,9 +148,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Kirjoittaa WAV:n tallennuskansioon. Jos kansio ei ole käytettävissä (esim. verkkolevy ilman yhteyttä),
-    /// yritetään oletuskansiota; jos sekin epäonnistuu, raidat jäävät väliaikaiskansioon ja syy jää faultReasoniin.
-    /// Ei koske käyttöliittymään, joten sitä voi kutsua taustasäikeestä.
+    /// Writes the WAV to the output folder. If the folder is not available (e.g. a network drive without a connection),
+    /// the default folder is tried; if that fails too, the tracks stay in the temporary folder and the reason stays in faultReason.
+    /// Does not touch the user interface, so it can be called from a background thread.
     /// </summary>
     private string? SaveRecording(Recorder stopping, string? title)
     {
@@ -174,8 +174,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Vapauttaa laitteet, sallii taas lepotilan ja palauttaa käyttöliittymän; tallennusviesti jää näkyviin,
-    /// kunnes litterointi korvaa sen. Kutsutaan aina UI-säikeestä, jolla lepotilan esto myös asetettiin.
+    /// Releases the devices, allows sleep again and restores the user interface; the saving message stays visible
+    /// until the transcription replaces it. Always called from the UI thread, on which the sleep block was also set.
     /// </summary>
     private void FinishRecording(string? wav)
     {
@@ -229,8 +229,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Estää koneen siirtymisen lepotilaan nauhoituksen ajaksi tai palauttaa normaalin tilan. Tila on
-    /// säiekohtainen, joten esto ja palautus tehdään aina UI-säikeessä.
+    /// Prevents the computer from going to sleep during recording, or restores the normal state. The state is
+    /// per thread, so blocking and restoring are always done on the UI thread.
     /// </summary>
     private static void PreventSleep(bool prevent) =>
         _ = SetThreadExecutionState(prevent ? EsContinuous | EsSystemRequired : EsContinuous);

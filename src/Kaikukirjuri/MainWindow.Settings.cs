@@ -10,7 +10,7 @@ namespace Kaikukirjuri;
 /// <summary>The part of the window that shows and saves the settings.</summary>
 public partial class MainWindow
 {
-    /// <summary>Puhujamäärä 1–50 tai tyhjä; muu syöte tyhjennetään ja kerrotaan.</summary>
+    /// <summary>Speaker count 1–50 or empty; other input is cleared and reported.</summary>
     private void OnSpeakerCountChanged(object sender, RoutedEventArgs e)
     {
         var text = SpeakerCountBox.Text.Trim();
@@ -34,7 +34,7 @@ public partial class MainWindow
         SaveSettings();
     }
 
-    /// <summary>Vaihtaa puhujamääräkentän otsikon, ohjeen ja saavutettavuusnimen palaveritilan mukaiseksi.</summary>
+    /// <summary>Changes the caption, help and accessibility name of the speaker count field to match the meeting mode.</summary>
     private void ShowSpeakerCountLabel(MeetingMode mode)
     {
         var (caption, help) = SpeakerCountLabel.For(mode);
@@ -59,8 +59,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Päivittää laitelistan avattaessa, jotta käynnistyksen jälkeen kytketyt laitteet näkyvät. Yksinkertaisen
-    /// näkymän valikko päivittää koko näkymän valikon, jonka listaan ja valintaan se on sidottu.
+    /// Refreshes the device list when it is opened, so that devices connected after startup are shown. The simple
+    /// view's menu refreshes the menu of the full view, to whose list and selection it is bound.
     /// </summary>
     private void OnDeviceDropDownOpened(object? sender, EventArgs e)
     {
@@ -93,9 +93,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Täyttää laitelistat. Tallennetut tunnisteet luetaan talteen ennen valintoja, koska ensimmäinen
-    /// valinta laukaisee OnDeviceChanged-tallennuksen, joka muuten nollaisi vielä valitsemattoman laitteen.
-    /// Jos tallennettua laitetta ei enää ole, valitaan viestintäroolin oletuslaite.
+    /// Fills the device lists. The saved identifiers are read into variables before the selections, because the first
+    /// selection triggers the OnDeviceChanged save, which would otherwise reset the device that is not yet selected.
+    /// If the saved device no longer exists, the default device of the communications role is selected.
     /// </summary>
     private void FillDevices()
     {

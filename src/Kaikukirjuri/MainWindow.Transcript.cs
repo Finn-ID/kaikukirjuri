@@ -29,9 +29,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Näyttää merkityn tekstin kappale riviä kohden. Puheenvuororivin kappaleeseen talletetaan rivin alkuaika
-    /// toistoa varten, ja epävarmat sanat alleviivataan ja korostetaan taustavärillä, jotta ne erottuvat myös ilman värejä.
-    /// Rivin, jonka puhujasta puhujantunnistus ei ollut varma, puhujan nimi merkitään samoin.
+    /// Shows the marked text one paragraph per line. The paragraph of an utterance line stores the start time of the line
+    /// for playback, and uncertain words are underlined and highlighted with a background colour, so that they stand out without colours too.
+    /// The speaker name of a line whose speaker the speaker separation was not sure of is marked the same way.
     /// </summary>
     private void ShowTranscriptText(string text)
     {
@@ -60,8 +60,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Korvaa puhujanimet näkyvässä tekstissä ja kirjoittaa saman tekstin ilman epävarmuusmerkintöjä litterointitiedostoon.
-    /// Kahden puhujan nimeäminen samaksi yhdistää heidät yhdeksi puhujaksi.
+    /// Replaces the speaker names in the visible text and writes the same text without the uncertainty marks to the transcript file.
+    /// Naming two speakers the same merges them into one speaker.
     /// </summary>
     private void OnRenameSpeakersClick(object sender, RoutedEventArgs e)
     {
@@ -202,9 +202,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Korvaa tekstikentän oman kopioinnin (Ctrl+C, pikavalikko) pelkällä tekstillä, jotta korostuksen alleviivaus
-    /// ja taustaväri eivät siirry RTF-muotoiluna esimerkiksi Wordiin tai sähköpostiin. Tekstin vetäminen kentästä
-    /// estetään samasta syystä.
+    /// Replaces the text box's own copying (Ctrl+C, context menu) with plain text, so that the underline and background colour of the highlighting
+    /// are not carried as RTF formatting into Word or an email, for example. Dragging text out of the box
+    /// is prevented for the same reason.
     /// </summary>
     private void OnTranscriptCopying(object sender, DataObjectCopyingEventArgs e)
     {
@@ -223,9 +223,9 @@ public partial class MainWindow
     private void OnStopPlaybackClick(object sender, RoutedEventArgs e) => StopPlayback();
 
     /// <summary>
-    /// Soittaa litteroinnin äänitettä puheenvuororivin alusta valitulla äänilähdöllä; edellinen toisto loppuu.
-    /// Nauhoituksen aikana toisto estetään, koska kaiuttimien ääni tallentuisi äänitteeseen. Stereoäänite
-    /// miksataan monoksi, jotta oma ja muiden puhe kuuluvat molemmista korvista.
+    /// Plays the recording of the transcript from the start of the utterance line with the chosen audio output; the previous playback stops.
+    /// Playback is prevented during recording, because the sound of the speakers would end up in the recording. A stereo recording
+    /// is mixed to mono, so that your own speech and that of others are heard in both ears.
     /// </summary>
     private void PlayLine(Paragraph? line)
     {
@@ -270,9 +270,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Lopettaa toiston ja vapauttaa soittimen, äänitteen ja laitteen. Jos toisto oli käynnissä, tilarivin
-    /// "Toistetaan kohdasta…" palautuu valmiiksi. Soittimen Dispose odottaa toistosäikeen pysähtymistä, mikä
-    /// kestää vain puskurin verran, joten se tehdään UI-säikeessä.
+    /// Stops playback and releases the player, the recording and the device. If playback was running, the status line's
+    /// "Toistetaan kohdasta…" returns to ready. Disposing the player waits for the playback thread to stop, which
+    /// takes only as long as the buffer, so it is done on the UI thread.
     /// </summary>
     private void StopPlayback()
     {
@@ -298,7 +298,7 @@ public partial class MainWindow
             CopyToClipboard(UncertainWords.Clean(transcript));
     }
 
-    /// <summary>Kopioi pelkän tekstin leikepöydälle ja kertoo tuloksen tilarivillä.</summary>
+    /// <summary>Copies plain text to the clipboard and reports the result on the status line.</summary>
     private void CopyToClipboard(string text)
     {
         try
@@ -325,7 +325,7 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Puoliläpinäkyvä keltainen, jonka päällä teksti erottuu sekä vaaleassa että tummassa teemassa.</summary>
+    /// <summary>A translucent yellow on which the text stands out in both the light and the dark theme.</summary>
     private static System.Windows.Media.Brush CreateUncertainBackground()
     {
         var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x59, 0xFF, 0xB9, 0x00));
@@ -333,7 +333,7 @@ public partial class MainWindow
         return brush;
     }
 
-    /// <summary>Kuunneltavan rivin tyyli: hiiren alla rivi korostuu ja osoitin muuttuu kädeksi, jotta rivin voi tunnistaa napsautettavaksi.</summary>
+    /// <summary>The style of a line that can be listened to: the line is highlighted under the mouse and the cursor changes to a hand, so that the line can be recognized as clickable.</summary>
     private static Style CreatePlayableLineStyle()
     {
         var hover = new Trigger { Property = ContentElement.IsMouseOverProperty, Value = true };
@@ -363,7 +363,7 @@ public partial class MainWindow
     private const string SelectionSpansLinesHelp =
         "Valinta ulottuu usealle riville. Valitse teksti yhdeltä riviltä, tai poista valinta, jolloin koko rivi siirtyy.";
 
-    /// <summary>Puhujan nimeämisrivi: alkuperäinen tunniste ("Puhuja 1") ja käyttäjän antama nimi.</summary>
+    /// <summary>A speaker naming row: the original label ("Puhuja 1") and the name the user gave.</summary>
     private sealed class SpeakerName(string label)
     {
         public string Label { get; } = label;

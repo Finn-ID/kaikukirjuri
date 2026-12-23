@@ -12,9 +12,9 @@ namespace Kaikukirjuri;
 public partial class MainWindow
 {
     /// <summary>
-    /// Tarkistaa minuutin kuluttua käynnistyksestä taustalla, onko ladattujen mallien lähteessä uudempi
-    /// tiedosto, ja näyttää ilmoituksen. Verkkovirhe tai offline-tila ei näy käyttäjälle, ja odottamaton
-    /// virhe kirjataan Trace-lokiin, koska vapaaehtoinen tarkistus ei saa kaataa sovellusta kesken nauhoituksen.
+    /// Checks in the background, a minute after startup, whether the source of the downloaded models has a newer
+    /// file, and shows a notice. A network error or offline state is not shown to the user, and an unexpected
+    /// error is written to the Trace log, because an optional check must not crash the application during a recording.
     /// </summary>
     private async void CheckModelUpdatesAfterStartup()
     {
@@ -38,8 +38,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Lataa päivitetyt mallit yksi kerrallaan. Ei ala kesken nauhoituksen tai litteroinnin, ja nauhoitus
-    /// ja litterointi on estetty päivityksen ajan, jotta käytössä olevaa tiedostoa ei vaihdeta.
+    /// Downloads the updated models one at a time. Does not start during a recording or transcription, and recording
+    /// and transcription are blocked during the update, so that a file in use is not replaced.
     /// </summary>
     private async void OnUpdateModelsClick(object sender, RoutedEventArgs e)
     {
@@ -151,11 +151,11 @@ public partial class MainWindow
         ShowUnusedModels();
     }
 
-    /// <summary>Näyttää mallin latauksen edistymisen tilarivillä.</summary>
+    /// <summary>Shows the progress of a model download on the status line.</summary>
     private Progress<(string File, double Fraction)> DownloadProgress() => new(p =>
         ShowStatus(p.Fraction < 0 ? $"Ladataan {p.File}…" : $"Ladataan {p.File} {p.Fraction * 100:0} %"));
 
-    /// <summary>Täyttää mallivalikon katalogilla ja valitsee asetuksia vastaavan; oma tiedosto näkyy valintana "Oma tiedosto: nimi.bin".</summary>
+    /// <summary>Fills the model menu with the catalogue and selects the one matching the settings; an own file appears as the choice "Oma tiedosto: nimi.bin".</summary>
     private void ShowCurrentModel()
     {
         var current = ModelStore.FindWhisperModel(settings.WhisperModelPath);
@@ -165,7 +165,7 @@ public partial class MainWindow
         ShowUnusedModels();
     }
 
-    /// <summary>Katalogimallin valinta: ladataan, jos puuttuu, ja otetaan käyttöön vasta onnistuneen latauksen jälkeen.</summary>
+    /// <summary>Choosing a catalogue model: it is downloaded if missing, and taken into use only after a successful download.</summary>
     private async void OnModelChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ModelBox.SelectedItem is not WhisperModel model || ModelStore.FindWhisperModel(settings.WhisperModelPath) == model)

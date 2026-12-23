@@ -12,8 +12,8 @@ namespace Kaikukirjuri;
 public partial class MainWindow
 {
     /// <summary>
-    /// Litteroi äänitteen taustalla. Edistyminen näkyy tilarivillä ja tehtäväpalkin kuvakkeessa; valmistuminen
-    /// ja virhe vilkuttavat tehtäväpalkin painiketta, jos ikkuna ei ole aktiivinen.
+    /// Transcribes a recording in the background. Progress is shown on the status line and on the taskbar icon; completion
+    /// and an error flash the taskbar button if the window is not active.
     /// </summary>
     private async Task TranscribeAsync(string wavPath, DateTime startedAt)
     {
@@ -96,10 +96,10 @@ public partial class MainWindow
         new(settings.WhisperModelPath, settings.OutputFolder, settings.Vocabulary, settings.SpeakerCount, settings.MeetingMode, TitleBox.Text, ParticipantsBox.Text);
 
     /// <summary>
-    /// Erottelee näkyvän litteroinnin puhujat uudelleen välimuistissa olevasta Whisper-tuloksesta ilman uutta
-    /// puheentunnistusta ja kirjoittaa tuloksen litterointitiedoston päälle. Puhujien enimmäismäärä luetaan
-    /// puhujamääräkentästä. Peruutus ja virhe jättävät aiemman litteroinnin ennalleen. Käyttää samaa tilariviä,
-    /// tehtäväpalkin edistymispalkkia ja peruutusnappia kuin litterointi.
+    /// Separates the speakers of the shown transcript again from the cached Whisper result without new
+    /// speech recognition and writes the result over the transcript file. The maximum number of speakers is read
+    /// from the speaker count field. Cancellation and an error leave the earlier transcript as it was. Uses the same status line,
+    /// taskbar progress bar and cancel button as transcription.
     /// </summary>
     private async void OnReseparateClick(object sender, RoutedEventArgs e)
     {
@@ -123,7 +123,7 @@ public partial class MainWindow
         TranscribeFileButton.IsEnabled = ModelStore.AllPresent();
     }
 
-    /// <summary>Ottaa uudelleenerottelun napin käyttöön vain, kun se voi toimia, ja kertoo muuten työkaluvihjeessä, mikä puuttuu.</summary>
+    /// <summary>Enables the re-separation button only when it can work, and otherwise tells in the tooltip what is missing.</summary>
     private void UpdateReseparateButton()
     {
         var blocker = ReseparateBlocker();
@@ -131,7 +131,7 @@ public partial class MainWindow
         ReseparateButton.ToolTip = blocker ?? ReseparateHelp;
     }
 
-    /// <summary>Syy, miksi puhujia ei voi nyt erotella uudelleen, tai null, kun se onnistuu.</summary>
+    /// <summary>The reason why the speakers cannot be separated again now, or null when it can be done.</summary>
     private string? ReseparateBlocker() =>
         activeRuns.Any ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
         : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
@@ -160,8 +160,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Näyttää puhe tekstiksi -vaiheen edistymisen tehtäväpalkissa. Vaiheen valmistuttua palkki muuttuu
-    /// määrittelemättömäksi, koska puhujantunnistuksen jäljellä olevaa kestoa ei tiedetä.
+    /// Shows the progress of the speech-to-text stage in the taskbar. After the stage is complete, the bar becomes
+    /// indeterminate, because the remaining duration of the speaker separation is not known.
     /// </summary>
     private void ShowTaskbarProgress(double value)
     {
@@ -171,7 +171,7 @@ public partial class MainWindow
         TaskbarItemInfo.ProgressValue = value;
     }
 
-    /// <summary>Vilkuttaa tehtäväpalkin painiketta, kunnes käyttäjä tuo ikkunan esiin; aktiivisessa ikkunassa ei tehdä mitään.</summary>
+    /// <summary>Flashes the taskbar button until the user brings the window to the front; nothing is done in an active window.</summary>
     private void FlashIfInactive()
     {
         if (IsActive) return;
@@ -187,7 +187,7 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FlashInfo info);
 
-    /// <summary>Win32:n FLASHWINFO-rakenne.</summary>
+    /// <summary>The Win32 FLASHWINFO structure.</summary>
     private struct FlashInfo
     {
         public uint Size;

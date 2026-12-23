@@ -7,12 +7,12 @@ using Kaikukirjuri.Transcription;
 namespace Kaikukirjuri;
 
 /// <summary>
-/// Sovelluksen ainoa ikkuna: laitevalinnat, nauhoitus, litteroinnin eteneminen, valmis teksti ja asetukset.
-/// Tilarivi näyttää samanaikaisesti nauhoituksen tilan ja taustalla etenevän litteroinnin tilan.
+/// The application's only window: device choices, recording, the progress of the transcription, the finished text and the settings.
+/// The status line shows the state of the recording and of the transcription running in the background at the same time.
 /// </summary>
 public partial class MainWindow : Window
 {
-    /// <summary>Nauhoituksen aloitus ja pysäytys: nappi ja Ctrl+R.</summary>
+    /// <summary>Starting and stopping a recording: the button and Ctrl+R.</summary>
     public static readonly RoutedCommand ToggleRecording = new(nameof(ToggleRecording), typeof(MainWindow));
 
     public MainWindow()
@@ -33,9 +33,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Näyttää joko yksinkertaisen näkymän (aloitus, lopetus, ajastus ja valmis teksti kopioitavaksi) tai koko
-    /// käyttöliittymän. Kaikki ohjaimet ovat olemassa molemmissa, joten laitteet ja asetukset ovat käytössä myös
-    /// yksinkertaisessa näkymässä.
+    /// Shows either the simple view (start, stop, scheduling and the finished text to copy) or the whole
+    /// user interface. All controls exist in both, so the devices and settings are in use in the
+    /// simple view too.
     /// </summary>
     private void ShowViewMode()
     {
@@ -57,9 +57,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Pyytää DWM:ltä Mica-taustan koko ikkunaan. Ikkunan tausta on läpinäkyvä ja kehys ulotettu sisältöön
-    /// (WindowChrome), joten materiaali näkyy sekä otsikkopalkissa että korttien välissä. Vanhemmalla
-    /// Windowsilla kutsu epäonnistuu vaarattomasti ja tausta jää teeman yksiväriseksi.
+    /// Asks DWM for the Mica backdrop for the whole window. The window background is transparent and the frame is extended into the content
+    /// (WindowChrome), so the material shows both in the title bar and between the cards. On an older
+    /// Windows the call fails harmlessly and the background stays the solid colour of the theme.
     /// </summary>
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
@@ -153,8 +153,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Tilarivi: "Nauhoittaa", litteroinnin tila ja yleisviesti (esim. mallin latauksen edistyminen) näkyvät
-    /// yhtä aikaa; pelkkä "Valmis" näytetään vain, kun mitään muuta ei ole käynnissä.
+    /// The status line: "Nauhoittaa", the transcription state and the general message (e.g. model download progress) are shown
+    /// at the same time; a plain "Valmis" is shown only when nothing else is going on.
     /// </summary>
     private void RenderStatus()
     {
