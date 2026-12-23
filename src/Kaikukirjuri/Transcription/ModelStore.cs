@@ -6,8 +6,8 @@ using Microsoft.VisualBasic.FileIO;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Mallitiedostojen sijainnit paikallisessa mallikansiossa ja niiden lataus verkosta.
-/// Lataus ja mallipäivitysten tarkistus ovat ainoat verkkoyhteydet, jotka sovellus avaa.
+/// The locations of the model files in the local model folder and their download from the network.
+/// Downloading and checking for model updates are the only network connections the app opens.
 /// </summary>
 public static class ModelStore
 {
@@ -19,7 +19,7 @@ public static class ModelStore
     public static string SegmentationPath { get; } = Path.Combine(Folder, "pyannote-segmentation-3.0.onnx");
     public static string EmbeddingPath { get; } = Path.Combine(Folder, EmbeddingFileName);
 
-    /// <summary>Valittavissa olevat Whisper-mallit; ensimmäinen on oletus.</summary>
+    /// <summary>The Whisper models that can be chosen; the first is the default.</summary>
     public static IReadOnlyList<WhisperModel> WhisperModels { get; } =
     [
         new("large-v3-turbo (oletus, nopein)", "ggml-large-v3-turbo.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin", 1.6),
@@ -30,13 +30,13 @@ public static class ModelStore
 
     public static string PathOf(WhisperModel model) => Path.Combine(Folder, model.FileName);
 
-    /// <summary>Katalogin malli polun perusteella; null = oletus; tuntematon polku (oma tiedosto) → null-tulos.</summary>
+    /// <summary>The catalogue model by path; null = default; an unknown path (own file) → null result.</summary>
     public static WhisperModel? FindWhisperModel(string? path) =>
         path is null ? WhisperModels[0] : WhisperModels.FirstOrDefault(m => string.Equals(PathOf(m), path, StringComparison.OrdinalIgnoreCase));
 
     public static bool AllPresent() => RequiredFiles.All(file => File.Exists(file.Path));
 
-    /// <summary>Lataa katalogin Whisper-mallin, jos se puuttuu, ja palauttaa sen polun.</summary>
+    /// <summary>Downloads the catalogue's Whisper model if it is missing, and returns its path.</summary>
     public static async Task<string> EnsureWhisperModelAsync(WhisperModel model, IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(Folder);
@@ -46,10 +46,10 @@ public static class ModelStore
     }
 
     /// <summary>
-    /// Lataa puuttuvat mallit tiedosto kerrallaan. Edistyminen raportoidaan tiedostonimenä ja osuutena 0–1,
-    /// tai -1, kun lähde ei kerro kokoa.
-    /// Keskeneräinen lataus kirjoitetaan .part-nimellä ja nimetään valmistuttua, joten puolikas tiedosto
-    /// ei koskaan näytä valmiilta mallilta.
+    /// Downloads the missing models one file at a time. Progress is reported as the file name and a fraction 0–1,
+    /// or -1 when the source does not tell the size.
+    /// An unfinished download is written under a .part name and renamed when complete, so a half file
+    /// never looks like a finished model.
     /// </summary>
     public static async Task EnsureDownloadedAsync(IProgress<(string File, double Fraction)> progress, CancellationToken ct)
     {
@@ -155,7 +155,7 @@ public static class ModelStore
     /// <summary>Where the replaced version of a model is kept.</summary>
     public static string PreviousPathOf(string modelPath) => modelPath + ".previous";
 
-    /// <summary>Sivutiedosto, johon mallin sha256 tallennetaan heksamerkkijonona.</summary>
+    /// <summary>The side file where the sha256 of a model is saved as a hexadecimal string.</summary>
     public static string Sha256PathOf(string modelPath) => modelPath + ".sha256";
 
     private static async Task DownloadIfMissingAsync(HttpClient http, ModelFile file, IProgress<(string, double)> progress, CancellationToken ct)
@@ -281,14 +281,14 @@ public static class ModelStore
 }
 
 /// <summary>
-/// Katalogin Whisper-malli: käyttäjälle näytettävä nimi, tiedostonimi mallikansiossa, latausosoite ja koko gigatavuina.
+/// A Whisper model of the catalogue: the name shown to the user, the file name in the model folder, the download address and the size in gigabytes.
 /// </summary>
 public sealed record WhisperModel(string Name, string FileName, string Url, double SizeGb)
 {
     public override string ToString() => $"{Name} – {SizeGb:0.0} Gt";
 }
 
-/// <summary>Mallikansion tiedosto ja osoite, josta se ladataan.</summary>
+/// <summary>A file of the model folder and the address it is downloaded from.</summary>
 public sealed record ModelFile(string Path, string Url);
 
 /// <summary>

@@ -3,10 +3,10 @@ using SherpaOnnx;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Erottelee puhujat 16 kHz:n monoäänestä sherpa-onnxilla (pyannote-segmentointi + puhujaupotukset).
-/// Sherpa ryhmitellään tarkoituksella matalalla kynnyksellä, jolloin puhujia syntyy liikaa, ja sen jälkeen
-/// <see cref="SpeakerClustering"/> yhdistää samalta kuulostavat puhujat, liittää lähes mykät puhujat lähimpään
-/// ja rajaa puhujien määrän enintään annettuun lukuun. Puhujien määrää ei tarvitse tietää etukäteen.
+/// Separates the speakers in 16 kHz mono audio with sherpa-onnx (pyannote segmentation + speaker embeddings).
+/// Sherpa is deliberately clustered with a low threshold, which produces too many speakers, and after that
+/// <see cref="SpeakerClustering"/> merges speakers that sound the same, attaches nearly mute speakers to the closest one
+/// and limits the number of speakers to at most the given number. The number of speakers does not need to be known in advance.
 /// </summary>
 /// <example>
 /// <code>
@@ -155,6 +155,6 @@ public sealed class Diarizer : IDisposable
     /// <summary>Shortest speech segment in seconds that is kept; this is the sherpa-onnx default.</summary>
     public const float DefaultMinDurationOn = 0.3f;
 
-    /// <summary>Jätetään pari ydintä käyttöliittymälle ja Whisperin ohjaukselle, jotka ajavat samaan aikaan.</summary>
+    /// <summary>A couple of cores are left for the user interface and for controlling Whisper, which run at the same time.</summary>
     private static readonly int Threads = Math.Max(1, Environment.ProcessorCount - 2);
 }

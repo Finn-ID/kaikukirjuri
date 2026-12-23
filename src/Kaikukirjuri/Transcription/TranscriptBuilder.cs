@@ -5,24 +5,24 @@ using System.Text.RegularExpressions;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Yhdistää mikrofoni- ja kaiutinraitojen litteroinnit yhdeksi puhujittain merkityksi tekstiksi.
-/// Puhdasta logiikkaa ilman ääni- tai mallikirjastoja.
+/// Merges the transcriptions of the microphone and speaker tracks into one text labeled by speaker.
+/// Pure logic without audio or model libraries.
 /// </summary>
 public static partial class TranscriptBuilder
 {
     public const string Me = "Minä";
     public const string Others = "Muut";
 
-    /// <summary>Kaiutinraidan puhujien tunnisteen alku: "Puhuja 1", "Puhuja 2"…</summary>
+    /// <summary>Start of the label of the speakers on the speaker track: "Puhuja 1", "Puhuja 2"…</summary>
     public const string RemoteSpeaker = "Puhuja";
 
-    /// <summary>Neuvotteluhuoneen mikrofoniraidan puhujien tunnisteen alku ("Huone 1"…) ja nimi, jos puhujia ei eroteltu.</summary>
+    /// <summary>Start of the label of the speakers on the microphone track of a room meeting ("Huone 1"…), and the name if the speakers were not separated.</summary>
     public const string Room = "Huone";
 
     /// <summary>
-    /// Poistaa puheenvuorot, jotka koostuvat pelkästään Whisperin tunnetuista keksityistä fraaseista
-    /// ("Kiitos kun katsoit!", "Tekstitys: …"). Ne syntyvät hiljaisuuteen tai kohinaan, eivät puheesta.
-    /// Tavallinen "Kiitos." säilyy.
+    /// Removes utterances that consist only of Whisper's known hallucinated phrases
+    /// ("Kiitos kun katsoit!", "Tekstitys: …"). They arise from silence or noise, not from speech.
+    /// An ordinary "Kiitos." is kept.
     /// </summary>
     public static List<Utterance> RemoveHallucinations(IReadOnlyList<Utterance> utterances) =>
         [.. utterances.Where(u => !IsHallucination(u.Text))];
@@ -35,16 +35,16 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Supistaa toistosilmukat: kun sama vähintään kahden sanan lause tai lauseke toistuu peräkkäin vähintään
-    /// neljästi, siitä jää yksi. Aito puheen toisto ("Ihan hyvä, ihan hyvä, ihan hyvä") jää yleensä kolmeen,
-    /// Whisperin silmukka jatkuu pidempään. Ajetaan yhdistettyihin kappaleisiin, jolloin myös peräkkäiset saman
-    /// puhujan pätkät tulevat käsitellyiksi.
+    /// Collapses repetition loops: when the same sentence or clause of at least two words repeats at least
+    /// four times in a row, one is left. A genuine repetition in speech ("Ihan hyvä, ihan hyvä, ihan hyvä") usually stops at three,
+    /// Whisper's loop goes on longer. Run on the merged paragraphs, so that consecutive segments of the same
+    /// speaker are handled too.
     /// </summary>
     public static List<Utterance> CollapseRepeats(IReadOnlyList<Utterance> utterances) =>
         [.. utterances.Select(u => u with { Text = CollapseRepeats(u.Text), Words = null })];
 
     /// <summary>
-    /// Supistaa yhden tekstin toistosilmukat; teksti ilman toistoja palautetaan sellaisenaan.
+    /// Collapses the repetition loops of one text; a text without repetitions is returned as it is.
     /// </summary>
     /// <example>
     /// <code>
@@ -75,9 +75,9 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Pudottaa mikrofonipätkät, jotka ovat kaiuttimista kuuluneen puheen kaikua: ajallisesti päällekkäinen
-    /// kaiutinpätkä, jonka sanoista riittävän suuri osuus on samoja. Lyhyt vastaus ("Joo.") pudotetaan vain,
-    /// jos teksti on täsmälleen sama, jotta oikeat lyhyet repliikit eivät katoa toisen pidemmän lauseen sisään.
+    /// Drops microphone segments that are echo of speech heard from the speakers: a speaker segment that overlaps in time
+    /// and shares a large enough portion of its words. A short answer ("Joo.") is dropped only
+    /// if the text is exactly the same, so that real short replies do not disappear inside another, longer sentence.
     /// </summary>
     public static List<Utterance> RemoveEcho(IReadOnlyList<Utterance> mic, IReadOnlyList<Utterance> speakers, double threshold = EchoThreshold) =>
         [.. mic.Where(m => !speakers.Any(s => Overlap(m, s) > TimeSpan.Zero && IsEcho(m.Text, s.Text, threshold)))];
@@ -92,7 +92,7 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Järjestää molempien raitojen puheenvuorot alkuajan mukaan ja yhdistää peräkkäiset saman puhujan vuorot kappaleiksi.
+    /// Orders the utterances of both tracks by start time and merges consecutive turns of the same speaker into paragraphs.
     /// </summary>
     public static List<Utterance> Merge(IReadOnlyList<Utterance> mic, IReadOnlyList<Utterance> speakers)
     {
@@ -108,8 +108,8 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Muotoilee tekstitiedoston sisällön: otsikkorivi, valinnainen osallistujarivi, tyhjä rivi ja rivit
-    /// "[hh:mm:ss] Puhuja: teksti" CRLF-rivinvaihdoin. Otsikko korvaa otsikkorivin alun "Kaikukirjuri".
+    /// Formats the content of the text file: title line, optional participant line, an empty line and the lines
+    /// "[hh:mm:ss] Puhuja: teksti" with CRLF line breaks. The title replaces the "Kaikukirjuri" at the start of the title line.
     /// </summary>
     /// <example>
     /// <code>
@@ -160,13 +160,13 @@ public static partial class TranscriptBuilder
     /// <summary>The speaker label of the microphone track: "Huone" in a room meeting, otherwise "Minä".</summary>
     public static string MicrophoneLabel(MeetingMode mode) => mode == MeetingMode.Room ? Room : Me;
 
-    /// <summary>Puhujanimet valmiista tekstistä esiintymisjärjestyksessä ("Minä", "Puhuja 1" …).</summary>
+    /// <summary>The speaker names in a finished text in order of appearance ("Minä", "Puhuja 1" …).</summary>
     public static List<string> Speakers(string transcript) =>
         [.. SpeakerLine().Matches(transcript).Select(m => m.Groups["speaker"].Value).Distinct()];
 
     /// <summary>
-    /// Korvaa puhujanimet valmiin tekstin riveillä annetun kartan mukaan ("Puhuja 1" → "Matti").
-    /// Vain rivin alun "[hh:mm:ss] Nimi:" muutetaan, ei puheen sisältöä.
+    /// Replaces the speaker names on the lines of a finished text according to the given map ("Puhuja 1" → "Matti").
+    /// Only the "[hh:mm:ss] Nimi:" at the start of a line is changed, not the content of the speech.
     /// </summary>
     /// <exception cref="ArgumentException">A new name would break the line format, see <see cref="IsSpeakerName"/>.</exception>
     public static string RenameSpeakers(string transcript, IReadOnlyDictionary<string, string> names)
@@ -298,7 +298,7 @@ public static partial class TranscriptBuilder
     public static string? SpeakerOf(string line) => SpeakerLine().Match(line) is { Success: true } match ? match.Groups["speaker"].Value : null;
 
     /// <summary>
-    /// Puheenvuororivin alkuaika äänitteessä rivin alun aikaleimasta; muu rivi (otsikko, tyhjä) antaa null.
+    /// The start time of an utterance line in the recording, from the timestamp at the start of the line; another line (title, empty) gives null.
     /// </summary>
     /// <example>
     /// <code>
@@ -331,7 +331,7 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Siistii pilkuilla erotellun osallistujalistan muotoon "Matti, Liisa"; tyhjä lista antaa null.
+    /// Tidies a comma-separated participant list into the form "Matti, Liisa"; an empty list gives null.
     /// </summary>
     /// <example>
     /// <code>
@@ -423,7 +423,7 @@ public static partial class TranscriptBuilder
     private static TimeSpan Midpoint(TimeSpan start, TimeSpan end) => start + (end - start) / 2;
 
     /// <summary>
-    /// Osuus mikrofonipätkän sanoista, jotka esiintyvät myös vertailutekstissä (0–1).
+    /// The share of the words of the microphone segment that also occur in the comparison text (0–1).
     /// </summary>
     private static double WordSimilarity(string[] micWords, string[] otherWords)
     {
@@ -446,7 +446,7 @@ public static partial class TranscriptBuilder
     private const string SubtitleCredit = "Tekstitys:";
     private static readonly char[] ClauseEnds = ['.', '!', '?', ',', '…', ' '];
 
-    /// <summary>Whisperin suomenkielisistä tekstityksistä oppimat lopputekstit, normalisoituina (pienet kirjaimet, ei välimerkkejä).</summary>
+    /// <summary>Closing texts that Whisper has learned from Finnish subtitles, normalized (lowercase, no punctuation).</summary>
     private static readonly HashSet<string> HallucinatedPhrases =
         ["kiitos kun katsoit", "kiitos kun katsoitte", "kiitos katsomisesta", "suomenkieliset tekstit", "tilaa kanava"];
 }

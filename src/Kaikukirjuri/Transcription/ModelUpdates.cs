@@ -113,13 +113,13 @@ public static class ModelUpdates
         return Sha256FromGitHubRelease(await response.Content.ReadAsStringAsync(ct), asset.Name);
     }
 
-    /// <summary>Lukee sha256:n otsakkeesta X-Linked-ETag tai sen puuttuessa ETag; muu kuin sha256-muotoinen arvo → null.</summary>
+    /// <summary>Reads the sha256 from the X-Linked-ETag header, or ETag if it is missing; a value not in sha256 form → null.</summary>
     public static string? Sha256FromHeaders(HttpResponseHeaders headers) =>
         ParseSha256(FirstValue(headers, "X-Linked-ETag")) ?? ParseSha256(FirstValue(headers, "ETag"));
 
     /// <summary>
-    /// Poistaa ETagista heikon tunnisteen etuliitteen ja lainausmerkit ja palauttaa arvon pienillä
-    /// kirjaimilla, jos se on 64 heksamerkin sha256; muuten null.
+    /// Removes the weak identifier prefix and the quotation marks from an ETag and returns the value in lowercase
+    /// if it is a sha256 of 64 hex characters; otherwise null.
     /// </summary>
     /// <example>
     /// <code>
@@ -137,8 +137,8 @@ public static class ModelUpdates
     }
 
     /// <summary>
-    /// Palauttaa mallin sivutiedostoon tallennetun sha256:n. Jos sivutiedosto puuttuu tai on rikki,
-    /// laskee sha256:n tiedostosta ja tallentaa sen. Lukuvirhe → null.
+    /// Returns the sha256 saved in the model's side file. If the side file is missing or broken,
+    /// calculates the sha256 from the file and saves it. A read error → null.
     /// </summary>
     public static async Task<string?> TryLocalSha256Async(string modelPath, CancellationToken ct)
     {
