@@ -22,14 +22,14 @@ namespace Kaikukirjuri.Transcription;
 public static class TranscriptionJob
 {
     /// <param name="fraction">Progress of the Whisper stage 0–1 (e.g. for the taskbar progress bar); optional.</param>
-    /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
+    /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated, the text could not be saved in the output folder), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
     /// <param name="modelUpdate">An update that is replacing model files; no model is read before it has ended, whether it succeeded or failed. Null when there is none.</param>
     /// <returns>
     /// The text for the view, with uncertain words and uncertain speaker lines marked with the
     /// <see cref="UncertainWords"/> and <see cref="UncertainSpeakers"/> marks, and the path of the
-    /// saved file; the file has the same text without the marks.
+    /// saved file, or null when the text could not be saved; the file has the same text without the marks.
     /// </returns>
-    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null, Task? modelUpdate = null)
+    public static async Task<(string Text, string? Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null, Task? modelUpdate = null)
     {
         warnings ??= status;
         if (Queue.CurrentCount == 0)
@@ -48,7 +48,7 @@ public static class TranscriptionJob
             var (microphone, speakers) = ReadAudio(wavPath);
             var duration = TimeSpan.FromSeconds((double)speakers.Length / SampleRate);
             if (duration < MinimumDuration)
-                return Write(wavPath, options.OutputFolder, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, ct);
+                return Write(wavPath, options, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, warnings, ct);
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
             // Speaker separation loads the processor and Whisper the graphics card, so they are run in parallel.
@@ -75,7 +75,7 @@ public static class TranscriptionJob
             var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
 
             status.Report("Litteroi… tallennetaan");
-            return Write(wavPath, options.OutputFolder, text, ct);
+            return Write(wavPath, options, text, warnings, ct);
         }
         finally
         {
@@ -220,14 +220,36 @@ public static class TranscriptionJob
         };
     }
 
-    private static (string Text, string Path) Write(string wavPath, string outputFolder, string text, CancellationToken ct)
+    /// <summary>
+    /// Saves the text in the output folder, or in the fallback folder when that fails. If neither works, the path is null
+    /// and the text is still returned, because making it again can take long. Both cases are reported as a warning.
+    /// </summary>
+    internal static (string Text, string? Path) Write(string wavPath, TranscriptionOptions options, string text, IProgress<string> warnings, CancellationToken ct)
     {
-        Directory.CreateDirectory(outputFolder);
-        var path = OutputFiles.NextFreePath(outputFolder, TextFileName(wavPath));
-        ct.ThrowIfCancellationRequested();
-        AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom);
-        return (text, path);
+        string? problem = null;
+        foreach (var folder in new[] { options.OutputFolder, options.FallbackFolder }.OfType<string>().Distinct())
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var path = NewTextPath(folder, wavPath);
+                ct.ThrowIfCancellationRequested();
+                AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom);
+                if (problem is not null)
+                    warnings.Report($"Tallennuskansioon ei voitu tallentaa, teksti tallennettiin kansioon {folder}");
+                return (text, path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problem = e.Message;
+            }
+        }
+        warnings.Report($"Tekstiä ei ole tallennettu ({problem}). Kopioi se heti talteen napista Kopioi leikepöydälle");
+        return (text, null);
     }
+
+    /// <summary>A path in the folder for the text of the recording that no file has yet.</summary>
+    internal static string NewTextPath(string folder, string wavPath) => OutputFiles.NextFreePath(folder, TextFileName(wavPath));
 
     /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; any other name gets the ending " litterointi".</summary>
     /// <remarks>Only the last " nauhoitus" is replaced, so that the same word in the title is kept.</remarks>
@@ -375,7 +397,8 @@ public static class TranscriptionJob
 /// an optional vocabulary as a prompt for Whisper, the maximum number of speakers (null = no limit is given; applies
 /// to the speaker track in a remote meeting and to the microphone track in a room meeting; there may also be fewer speakers), the meeting mode,
 /// and the optional title and comma-separated participant list of the meeting (for the heading and the Whisper prompt;
-/// if the speaker count is missing, a limit is derived from the number of participants, see <see cref="TranscriptionJob.MaxSpeakers"/>).
+/// if the speaker count is missing, a limit is derived from the number of participants, see <see cref="TranscriptionJob.MaxSpeakers"/>),
+/// and the folder where the text is saved when the output folder cannot be used (null = there is none).
 /// </summary>
 public sealed record TranscriptionOptions(
     string? WhisperModelPath,
@@ -384,7 +407,8 @@ public sealed record TranscriptionOptions(
     int? SpeakerCount = null,
     MeetingMode Mode = MeetingMode.Remote,
     string? Title = null,
-    string? Participants = null);
+    string? Participants = null,
+    string? FallbackFolder = null);
 
 /// <summary>
 /// The type of meeting. Remote meeting (Remote; Teams, Zoom, Meet, phone call): only the user speaks into the microphone

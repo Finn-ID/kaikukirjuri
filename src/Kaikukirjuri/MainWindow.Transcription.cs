@@ -34,7 +34,6 @@ public partial class MainWindow
             transcriptAudioPath = wavPath;
             microphoneName = null;
             transcriptRevealed = false;
-            SimpleResultText.Text = $"Litterointi valmis: {Path.GetFileName(path)}";
             ShowTranscript(text, path);
             ShowTranscriptionStatus((Transcriber.LoadedRuntime == "Vulkan"
                 ? "Litterointi valmis"
@@ -92,7 +91,7 @@ public partial class MainWindow
 
     /// <summary>The transcription settings as they are on screen now.</summary>
     private TranscriptionOptions CurrentOptions() =>
-        new(settings.WhisperModelPath, settings.OutputFolder, settings.Vocabulary, settings.SpeakerCount, settings.MeetingMode, TitleBox.Text, ParticipantsBox.Text);
+        new(settings.WhisperModelPath, settings.OutputFolder, settings.Vocabulary, settings.SpeakerCount, settings.MeetingMode, TitleBox.Text, ParticipantsBox.Text, new Settings().OutputFolder);
 
     /// <summary>
     /// Separates the speakers of the shown transcript again from the cached Whisper result without new
@@ -135,6 +134,7 @@ public partial class MainWindow
         activeRuns.Any ? "Odota, että käynnissä oleva litterointi tai erottelu päättyy."
         : !modelUpdate.IsCompleted ? "Odota, että mallin päivitys päättyy."
         : transcriptAudioPath is null ? "Käytettävissä, kun litterointi on valmis."
+        : transcriptPath is null ? "Tekstiä ei ole tallennettu, joten puhujia ei voi erotella uudelleen."
         : !File.Exists(transcriptAudioPath) ? "Äänitettä ei löydy, joten puhujia ei voi erotella uudelleen."
         : !WhisperCache.Exists(transcriptAudioPath) ? "Whisper-välimuistia ei löydy, joten puhujia ei voi erotella uudelleen."
         : null;

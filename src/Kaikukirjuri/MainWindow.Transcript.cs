@@ -20,10 +20,13 @@ public partial class MainWindow
         ShowViewMode();
     }
 
-    private void ShowTranscript(string text, string path)
+    /// <summary>Shows a finished or edited transcript, and in the simple view its file name, or that it is not saved when the path is null.</summary>
+    private void ShowTranscript(string text, string? path)
     {
         ShowTranscriptText(text);
         transcriptPath = path;
+        SimpleResultText.Text = path is null ? "Litterointi valmis, mutta tekstiä ei ole tallennettu" : $"Litterointi valmis: {Path.GetFileName(path)}";
+        UpdateReseparateButton();
         SpeakerList.ItemsSource = TranscriptBuilder.Speakers(text).Select(s => new SpeakerName(s)).ToList();
         ShowViewMode();
     }
@@ -65,7 +68,7 @@ public partial class MainWindow
     /// </summary>
     private void OnRenameSpeakersClick(object sender, RoutedEventArgs e)
     {
-        if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers || transcriptPath is null) return;
+        if (SpeakerList.ItemsSource is not IEnumerable<SpeakerName> speakers) return;
         var names = speakers.Where(s => !string.IsNullOrWhiteSpace(s.Name)).ToDictionary(s => s.Label, s => s.Name!);
         if (names.Count == 0) return;
         if (names.Values.FirstOrDefault(name => !TranscriptBuilder.IsSpeakerName(name)) is { } unusable)
@@ -76,13 +79,18 @@ public partial class MainWindow
         if (names.TryGetValue(microphoneName ?? TranscriptBuilder.Me, out var renamedMicrophone))
             microphoneName = renamedMicrophone.Trim();
         var text = TranscriptBuilder.RenameSpeakers(transcript, names);
-        SaveEditedTranscript(text, transcriptPath, $"Puhujat nimetty ja tallennettu: {Path.GetFileName(transcriptPath)}", "Nimet vaihdettu näytöllä, mutta tiedostoa ei voitu kirjoittaa");
+        var path = TranscriptFilePath();
+        SaveEditedTranscript(text, path, $"Puhujat nimetty ja tallennettu: {Path.GetFileName(path)}", "Nimet vaihdettu näytöllä, mutta tiedostoa ei voitu kirjoittaa");
     }
+
+    /// <summary>The file of the shown transcript, or a new file in the current output folder when the transcript is not saved yet.</summary>
+    private string TranscriptFilePath() => transcriptPath ?? TranscriptionJob.NewTextPath(settings.OutputFolder, transcriptAudioPath!);
 
     /// <summary>
     /// Writes the text the user edited over the transcript file and shows it, keeping the scroll position. If the file
     /// cannot be written, the change stays on screen and the reason is reported. If the user had edited the file
-    /// elsewhere meanwhile, that version is kept as a backup and its name is reported.
+    /// elsewhere meanwhile, that version is kept as a backup and its name is reported. A transcript that was not saved
+    /// before is saved now, so the status line stops saying that it is not.
     /// </summary>
     private void SaveEditedTranscript(string text, string path, string savedMessage, string failedMessage)
     {
@@ -90,12 +98,13 @@ public partial class MainWindow
         try
         {
             var backup = TranscriptFile.Write(path, text, transcript);
+            if (transcriptPath is null && !activeRuns.Any) transcriptionStatus = null;
             ShowTranscript(text, path);
             ShowStatus(backup is null ? savedMessage : $"{savedMessage}. Tiedostoa oli muokattu sovelluksen ulkopuolella, ja muokkaamasi versio on tallessa: {Path.GetFileName(backup)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ShowTranscript(text, path);
+            ShowTranscript(text, transcriptPath);
             ShowStatus($"{failedMessage}: {ex.Message}");
         }
         TranscriptBox.UpdateLayout();
@@ -122,7 +131,7 @@ public partial class MainWindow
         MoveLineMenu.Header = selectionLength > 0 ? "Siirrä valittu teksti puhujalle…" : "Siirrä puhujalle…";
         MoveLineMenu.ToolTip = spansLines ? SelectionSpansLinesHelp : null;
         System.Windows.Automation.AutomationProperties.SetHelpText(MoveLineMenu, spansLines ? SelectionSpansLinesHelp : string.Empty);
-        MoveLineMenu.IsEnabled = current is not null && transcriptPath is not null && !activeRuns.Any && !spansLines;
+        MoveLineMenu.IsEnabled = current is not null && !activeRuns.Any && !spansLines;
         if (!MoveLineMenu.IsEnabled) return;
         var speakers = TranscriptBuilder.Speakers(transcript);
         foreach (var speaker in speakers.Where(s => s != current))
@@ -165,11 +174,12 @@ public partial class MainWindow
     {
         var moveSelection = selectionLength > 0;
         var wordTracks = moveSelection ? await LoadWordTracksAsync() : null;
-        if (transcriptPath is not { } path || transcript != shownTranscript || activeRuns.Any) return;
+        if (transcript != shownTranscript || activeRuns.Any) return;
         var text = moveSelection
             ? TranscriptBuilder.MoveSelection(transcript, lineIndex, selectionStart, selectionLength, speaker, wordTracks)
             : TranscriptBuilder.MoveLine(transcript, lineIndex, speaker);
         var moved = moveSelection ? "Valittu teksti siirretty" : "Rivi siirretty";
+        var path = TranscriptFilePath();
         SaveEditedTranscript(text, path, $"{moved} puhujalle {speaker} ja tallennettu: {Path.GetFileName(path)}", $"{moved} puhujalle {speaker} näytöllä, mutta tiedostoa ei voitu kirjoittaa");
     }
 
@@ -345,6 +355,7 @@ public partial class MainWindow
         return style;
     }
 
+    /// <summary>The file of the shown transcript; null when there is no transcript or it could not be saved.</summary>
     private string? transcriptPath;
     private string transcript = "";
     private string? transcriptAudioPath;

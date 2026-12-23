@@ -193,7 +193,10 @@ näkymä** returns to the simple view. The chosen view is remembered.
    powerful GPU (see [Speed](#speed)). The status bar and taskbar icon show progress, and
    the taskbar button flashes when the transcription is ready.
 5. The text is shown in the app and saved to the output folder (default
-   `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The
+   `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. If the
+   output folder cannot be written to, the recording and the text go to the
+   default folder, and the status bar says so. If that fails too, the text is
+   still shown in the app, so that you can copy it. The
    recording is kept next to it as a `nauhoitus.wav` file and can be
    transcribed again with **Litteroi tiedosto…** (transcribe file). The same
    button also transcribes audio files from elsewhere (MP3, M4A, WMA or

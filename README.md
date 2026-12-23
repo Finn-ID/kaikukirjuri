@@ -205,7 +205,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    painike vilkkuu, kun litterointi on valmis.
 5. Teksti näkyy sovelluksessa ja tallentuu tallennuskansioon
    (oletus `%USERPROFILE%\Kaikukirjuri`) nimellä
-   `2026-10-20 14-30 litterointi.txt`. Äänite säilyy viereen
+   `2026-10-20 14-30 litterointi.txt`. Jos tallennuskansioon ei voi
+   tallentaa, äänite ja teksti menevät oletuskansioon, ja tilarivi kertoo
+   siitä. Jos sekään ei onnistu, teksti näkyy silti sovelluksessa, josta sen
+   voi kopioida talteen. Äänite säilyy viereen
    `nauhoitus.wav`-tiedostona, ja sen voi litteroida uudelleen napista
    **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
    äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan
