@@ -38,7 +38,7 @@ The Store updates the app automatically and there is no SmartScreen warning.
    | Package | Size | When |
    |---|---|---|
    | `Kaikukirjuri-<version>-win-x64.zip` | approx. 90 MB | **Recommended for most users.** Includes the .NET runtime; nothing else to install. |
-   | `Kaikukirjuri-<version>-win-x64-dotnet-required.zip` | approx. 30 MB | Smaller download if [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is already installed or you can install it. If it is missing, the app tells you on start and offers a download link. |
+   | `Kaikukirjuri-<version>-win-x64-dotnet-required.zip` | approx. 25 MB | Smaller download if [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is already installed or you can install it. If it is missing, the app tells you on start and offers a download link. |
 
 2. Extract the zip to a folder of your choice, e.g.
    `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
