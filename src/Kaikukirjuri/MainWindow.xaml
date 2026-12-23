@@ -150,7 +150,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Meeting details: optional, kept for the next recording and they also apply to the Litteroi tiedosto… action. -->
+                        <!-- Meeting details: optional, kept for the next recording and they also apply to the "Litteroi tiedosto…" action. -->
                         <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,16,0,0">
                             <TextBlock Text="Otsikko" Style="{StaticResource Caption}" />
                             <Label Style="{StaticResource InfoIcon}"
@@ -254,7 +254,7 @@
                 </DockPanel>
                 </StackPanel>
 
-                <!-- Lower part of the simple view: first the instructions, after the transcription is done the result card. The text appears from the Näytä button. -->
+                <!-- Lower part of the simple view: first the instructions, after the transcription is done the result card. The text appears from the "Näytä" button. -->
                 <ScrollViewer Grid.Row="2" x:Name="SimpleInfoPanel" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Border x:Name="SimpleResultCard" Style="{StaticResource Card}">
@@ -332,7 +332,7 @@
                             <Button Content="Nimeä puhujat" Click="OnRenameSpeakersClick" Margin="4,0,0,4"
                                     ToolTip="Korvaa puhujien nimet tekstissä ja tallentaa tekstitiedoston. Jos nimeät kaksi puhujaa samaksi, he yhdistyvät yhdeksi puhujaksi." />
                         </WrapPanel>
-                        <!-- The row wraps when the buttons do not fit: the Pysäytä toisto button does not end up behind the window edge. -->
+                        <!-- The row wraps when the buttons do not fit: the "Pysäytä toisto" button does not end up behind the window edge. -->
                         <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
                             <Button Click="OnCopyClick" Margin="0,8,8,0">
                                 <StackPanel Orientation="Horizontal">
