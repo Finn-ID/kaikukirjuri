@@ -357,12 +357,14 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Opens the folder of the shown transcript, which can be the default folder, or the output folder when no transcript has a file.</summary>
     private void OnOpenFolderClick(object sender, RoutedEventArgs e)
     {
+        var folder = Path.GetDirectoryName(transcriptPath) ?? settings.OutputFolder;
         try
         {
-            Directory.CreateDirectory(settings.OutputFolder);
-            Process.Start(new ProcessStartInfo(settings.OutputFolder) { UseShellExecute = true });
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
