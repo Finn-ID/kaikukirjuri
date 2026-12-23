@@ -17,7 +17,9 @@ public partial class MainWindow
     private async Task TranscribeAsync(string wavPath, DateTime startedAt)
     {
         var warnings = new List<string>();
-        string Note() => FaultNote() + string.Concat(warnings.Select(w => $" – {w}"));
+        // The next recording can start before this transcription is ready, and it has a fault note of its own.
+        var faultNote = FaultNote();
+        string Note() => faultNote + string.Concat(warnings.Select(w => $" – {w}"));
         var progress = new Progress<string>(message => ShowTranscriptionStatus(message + Note()));
         var warning = new Progress<string>(message =>
         {
