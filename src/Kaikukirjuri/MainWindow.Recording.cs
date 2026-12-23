@@ -239,6 +239,9 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint flags);
 
+    /// <summary>Whether a recording is running or paused, and not already being saved.</summary>
+    private bool IsRecording => recorder is not null && !saving;
+
     private Recorder? recorder;
     private DateTime recorderStartedAt;
     private bool saving;

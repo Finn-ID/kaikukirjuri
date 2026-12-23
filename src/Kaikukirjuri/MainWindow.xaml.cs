@@ -111,8 +111,8 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Saves a running recording, and a transcript that could not be saved earlier, when Windows shuts down or the user
-    /// signs out, before Windows gets the permission to go on. The window then closes without a question, because it closes whatever the answer is, and Windows can end the
-    /// app while the question is still open.
+    /// signs out, before Windows gets the permission to go on. The window then closes without a question, because it closes
+    /// whatever the answer is, and Windows can end the app while the question is still open.
     /// </summary>
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
     {
@@ -163,8 +163,8 @@ public partial class MainWindow : Window
     private void RenderStatus()
     {
         var parts = new List<string>();
-        if (recorder is not null && !saving) parts.Add(recorder.IsPaused ? "Tauolla" : "Nauhoittaa");
-        if (recorder is not null && !saving && silenceWarning is not null) parts.Add(silenceWarning);
+        if (IsRecording) parts.Add(recorder!.IsPaused ? "Tauolla" : "Nauhoittaa");
+        if (IsRecording && silenceWarning is not null) parts.Add(silenceWarning);
         if (ScheduleStatus() is { } schedule) parts.Add(schedule);
         if (transcriptionStatus is not null) parts.Add(transcriptionStatus);
         if (generalStatus != IdleStatus || parts.Count == 0) parts.Add(generalStatus);

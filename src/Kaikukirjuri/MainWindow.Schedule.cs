@@ -8,15 +8,18 @@ namespace Kaikukirjuri;
 /// <summary>The part of the window that starts and stops a recording at a chosen time.</summary>
 public partial class MainWindow
 {
-    /// <summary>Opens the scheduling popup below the chosen button with the current times; a running recording can only be given an end time.</summary>
+    /// <summary>
+    /// Opens the scheduling popup below the chosen button with the current times; a running recording can only be given an
+    /// end time. While a recording is being saved, the times are those of the next one.
+    /// </summary>
     private void OnScheduleClick(object sender, RoutedEventArgs e)
     {
         ScheduleStartBox.Text = scheduledStart?.ToString("H.mm", CultureInfo.InvariantCulture) ?? "";
         ScheduleEndBox.Text = scheduledEnd?.ToString("H.mm", CultureInfo.InvariantCulture) ?? "";
-        ScheduleStartBox.IsEnabled = recorder is null;
+        ScheduleStartBox.IsEnabled = !IsRecording;
         SchedulePopup.PlacementTarget = (UIElement)sender;
         SchedulePopup.IsOpen = true;
-        (recorder is null ? ScheduleStartBox : ScheduleEndBox).Focus();
+        (IsRecording ? ScheduleEndBox : ScheduleStartBox).Focus();
     }
 
     /// <summary>
@@ -26,7 +29,7 @@ public partial class MainWindow
     private void OnScheduleSaveClick(object sender, RoutedEventArgs e)
     {
         var now = DateTime.Now;
-        var startText = recorder is null ? ScheduleStartBox.Text.Trim() : "";
+        var startText = IsRecording ? "" : ScheduleStartBox.Text.Trim();
         var endText = ScheduleEndBox.Text.Trim();
         var start = startText.Length == 0 ? (DateTime?)null : RecordingSchedule.Next(startText, now);
         var end = endText.Length == 0 ? (DateTime?)null : RecordingSchedule.Next(endText, start ?? now);
@@ -35,7 +38,7 @@ public partial class MainWindow
             ShowStatus("Anna ajastukseen kellonaika, esim. 14.00.");
             return;
         }
-        scheduledStart = recorder is null ? start ?? now : null;
+        scheduledStart = IsRecording ? null : start ?? now;
         scheduledEnd = end;
         SchedulePopup.IsOpen = false;
         ShowSchedule();
