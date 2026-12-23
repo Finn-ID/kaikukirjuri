@@ -6,10 +6,10 @@ using Whisper.net;
 namespace Kaikukirjuri.Tests;
 
 /// <summary>
-/// Diagnostiikkatyökalu vikatilanteisiin: tulostaa VAD-jaksot ja Whisperin segmentit todennäköisyyksineen
-/// ympäristömuuttujan KAIKUKIRJURI_DIAG_WAV osoittamasta stereo-WAV:sta. Ohittuu ilman muuttujaa.
-/// Käyttö: KAIKUKIRJURI_DIAG_WAV=polku.wav dotnet test --filter FullyQualifiedName~DiagnosticsTests --logger "console;verbosity=detailed"
-/// Valinnainen KAIKUKIRJURI_DIAG_PROMPT="sanasto, nimet" annetaan Whisperille vihjeeksi.
+/// A diagnostics tool for fault situations: prints the VAD spans and Whisper's segments with their probabilities
+/// from the stereo WAV that the environment variable KAIKUKIRJURI_DIAG_WAV points to. Skipped without the variable.
+/// Usage: KAIKUKIRJURI_DIAG_WAV=path.wav dotnet test --filter FullyQualifiedName~DiagnosticsTests --logger "console;verbosity=detailed"
+/// An optional KAIKUKIRJURI_DIAG_PROMPT="vocabulary, names" is given to Whisper as a prompt.
 /// </summary>
 public class DiagnosticsTests(ITestOutputHelper output)
 {
@@ -45,12 +45,12 @@ public class DiagnosticsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Ajaa puhujantunnistuksen kaiutinkanavalle yhdellä tai useammalla upotusmallilla ja tulostaa puhujittain
-    /// jaksojen määrän ja puheajan. KAIKUKIRJURI_DIAG_SPEAKERS = puhujamäärä tai "auto";
-    /// KAIKUKIRJURI_DIAG_SHIFT = ikkuna-askel; KAIKUKIRJURI_DIAG_THRESHOLD = ryhmittelykynnys;
-    /// KAIKUKIRJURI_DIAG_EMBEDDING = upotusmallien polut puolipisteellä eroteltuina.
-    /// Jos KAIKUKIRJURI_DIAG_TRANSCRIPT on asetettu (polku .txt), kaiutinkanava litteroidaan kerran Whisperillä ja
-    /// jokaisesta mallista kirjoitetaan oma litterointi "<nimi> [<malli>].txt" puhujajakojen vertailua varten.
+    /// Runs speaker separation on the speaker channel with one or more embedding models and prints per speaker
+    /// the number of spans and the speaking time. KAIKUKIRJURI_DIAG_SPEAKERS = speaker count or "auto";
+    /// KAIKUKIRJURI_DIAG_SHIFT = window step; KAIKUKIRJURI_DIAG_THRESHOLD = clustering threshold;
+    /// KAIKUKIRJURI_DIAG_EMBEDDING = paths of the embedding models separated by semicolons.
+    /// If KAIKUKIRJURI_DIAG_TRANSCRIPT is set (path .txt), the speaker channel is transcribed once with Whisper and
+    /// for each model a transcript of its own "<name> [<model>].txt" is written for comparing the speaker splits.
     /// </summary>
     private async Task DumpDiarization(float[] speakers, string speakersText)
     {

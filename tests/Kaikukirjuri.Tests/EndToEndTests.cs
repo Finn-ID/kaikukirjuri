@@ -5,9 +5,9 @@ using NAudio.Wave;
 namespace Kaikukirjuri.Tests;
 
 /// <summary>
-/// Koko ketju oikeilla äänilaitteilla: podcastia toistetaan äänilähtöön, Recorder nauhoittaa loopbackin
-/// ja mikrofonin, ja TranscriptionJob litteroi tuloksen. Soittaa ääntä kaiuttimista, joten ajetaan vain
-/// pyydettäessä: KAIKUKIRJURI_PLAY_AUDIO=1.
+/// The whole chain with real audio devices: the podcast is played to the audio output, Recorder records the loopback
+/// and the microphone, and TranscriptionJob transcribes the result. Plays sound from the speakers, so it is run only
+/// on request: KAIKUKIRJURI_PLAY_AUDIO=1.
 /// </summary>
 public class EndToEndTests(ITestOutputHelper output)
 {

@@ -49,7 +49,7 @@ def normalize(text):
 
 
 def word_error_rate(ref, hyp):
-    """Levenshtein-etäisyys sanatasolla, palauttaa virheiden määrän ja erittelyn."""
+    """Levenshtein distance at word level; returns the number of errors and their breakdown."""
     prev = [(j, {"sub": 0, "del": 0, "ins": j}) for j in range(len(hyp) + 1)]
     for i in range(1, len(ref) + 1):
         cur = [(i, {"sub": 0, "del": i, "ins": 0})]
