@@ -5,9 +5,9 @@ using NAudio.Wave;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Kirjoittaa yhden WASAPI-lähteen (mikrofoni tai loopback) WAV-tiedostoon ja pitää kirjaa äänitasosta.
-/// Lähteen oletetaan toimittavan 16-bittistä PCM:ää; näytteenottotaajuus ja kanavamäärä tulevat lähteeltä.
-/// WASAPI:n Silent-lipulla merkityt puskurit kirjoitetaan nollina, koska niiden sisältöä ei saa tulkita ääneksi.
+/// Writes one WASAPI source (microphone or loopback) to a WAV file and keeps track of the audio level.
+/// The source is assumed to deliver 16-bit PCM; the sample rate and channel count come from the source.
+/// Buffers marked with WASAPI's Silent flag are written as zeros, because their content must not be interpreted as audio.
 /// </summary>
 public sealed class TrackRecorder : IDisposable
 {
@@ -19,22 +19,22 @@ public sealed class TrackRecorder : IDisposable
         capture.RecordingStopped += (_, e) => { if (e.Exception is not null) Faulted?.Invoke(e.Exception); };
     }
 
-    /// <summary>Suurin huippuarvo 0–1 edellisestä kutsusta lähtien; nollaa huipun. Tauolla ja hiljaisuudessa 0.</summary>
+    /// <summary>The highest peak value 0–1 since the previous call; resets the peak. 0 during a pause and in silence.</summary>
     public float TakeLevel() => level.Take();
 
     /// <summary>
-    /// Onko raidalta tullut puhetasoista signaalia: jonkin kirjoitetun puskurin huippu on yltänyt samaan
-    /// rajaan (-40 dBFS), jonka alittavat jaksot litterointi ohittaa.
+    /// Whether signal at speech level has come from the track: the peak of some written buffer has reached the same
+    /// limit (-40 dBFS) below which the transcription skips spans.
     /// </summary>
     public bool HeardSignal { get; private set; }
 
-    /// <summary>Tähän mennessä kirjoitetun äänen kesto.</summary>
+    /// <summary>The duration of the audio written so far.</summary>
     public TimeSpan Written => TimeSpan.FromSeconds((double)bytesWritten / capture.WaveFormat.AverageBytesPerSecond);
 
-    /// <summary>Tauolla puskureita ei kirjoiteta eikä tasoa mitata; kaappaus jatkuu, jotta jatkaminen on välitön.</summary>
+    /// <summary>During a pause the buffers are not written and the level is not measured; the capture goes on, so that resuming is immediate.</summary>
     public bool IsPaused { get; set; }
 
-    /// <summary>Laukeaa, kun laite irtoaa tai kirjoitus epäonnistuu (esim. levy täynnä). Tallennettu osa säilyy.</summary>
+    /// <summary>Raised when the device is disconnected or writing fails (e.g. disk full). The saved part is kept.</summary>
     public event Action<Exception>? Faulted;
 
     public void Start() => capture.StartRecording();
@@ -67,7 +67,7 @@ public sealed class TrackRecorder : IDisposable
 
     private void OnDataAvailable(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
     {
-        if (buffer.IsEmpty) return; // NAudio laukaisee tapahtuman nollapituisella puskurilla jokaisen datapaketin jälkeen
+        if (buffer.IsEmpty) return; // NAudio raises the event with a zero-length buffer after every data packet
         if (IsPaused)
         {
             level.Take();

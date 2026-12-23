@@ -5,10 +5,10 @@ using NAudio.Wave;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Nauhoittaa valitun mikrofonin ja valitun äänilähdön (loopback) erillisinä 16 kHz:n monoraitoina ja
-/// yhdistää ne pysäytettäessä yhdeksi stereo-WAV:ksi: vasen kanava = mikrofoni, oikea = kaiuttimet.
-/// Äänilähdölle toistetaan nauhoituksen ajan hiljaisuutta, koska WASAPI-loopback ei tuota dataa,
-/// kun mikään ei soi; muuten raidat ajautuisivat erilleen.
+/// Records the chosen microphone and the chosen audio output (loopback) as separate 16 kHz mono tracks and
+/// merges them on stop into one stereo WAV: left channel = microphone, right = speakers.
+/// Silence is played to the audio output during the recording, because WASAPI loopback produces no data
+/// when nothing is playing; otherwise the tracks would drift apart.
 /// </summary>
 /// <example>
 /// <code>
@@ -53,10 +53,10 @@ public sealed class Recorder : IDisposable
 
     public DateTime StartedAt { get; private set; }
 
-    /// <summary>Mikrofonin suurin huippu 0–1 edellisestä kutsusta lähtien; nollaa huipun.</summary>
+    /// <summary>The highest peak 0–1 of the microphone since the previous call; resets the peak.</summary>
     public float TakeMicrophoneLevel() => microphoneTrack.TakeLevel();
 
-    /// <summary>Kaiuttimien suurin huippu 0–1 edellisestä kutsusta lähtien; nollaa huipun.</summary>
+    /// <summary>The highest peak 0–1 of the speakers since the previous call; resets the peak.</summary>
     public float TakeSpeakerLevel() => speakerTrack.TakeLevel();
 
     public double MicrophoneSeconds => microphoneTrack.Written.TotalSeconds;
@@ -64,17 +64,17 @@ public sealed class Recorder : IDisposable
     public bool MicrophoneHeard => microphoneTrack.HeardSignal;
     public bool SpeakerHeard => speakerTrack.HeardSignal;
 
-    /// <summary>Nauhoitetun äänen kesto ilman taukoja.</summary>
+    /// <summary>The duration of the recorded audio without pauses.</summary>
     public TimeSpan Recorded => microphoneTrack.Written;
 
     public bool IsPaused => microphoneTrack.IsPaused;
 
-    /// <summary>Keskeyttää kirjoituksen molemmilta raidoilta yhtä aikaa, jotta ne pysyvät tahdissa. Hiljaisuuden toisto jatkuu.</summary>
+    /// <summary>Suspends writing on both tracks at the same time, so that they stay in step. The playing of silence continues.</summary>
     public void Pause() => microphoneTrack.IsPaused = speakerTrack.IsPaused = true;
 
     public void Resume() => microphoneTrack.IsPaused = speakerTrack.IsPaused = false;
 
-    /// <summary>Laukeaa suomenkielisellä syyllä, kun jompikumpi raita tai hiljaisuuden toisto keskeytyy. Kutsuja pysäyttää nauhoituksen.</summary>
+    /// <summary>Raised with a reason in Finnish when either track or the playing of silence is interrupted. The caller stops the recording.</summary>
     public event Action<string>? Faulted;
 
     /// <summary>The <see cref="Faulted"/> reason for a failure of the microphone track.</summary>
@@ -125,8 +125,8 @@ public sealed class Recorder : IDisposable
     }
 
     /// <summary>
-    /// Vapauttaa laitteet ja poistaa yhdistämättömät väliaikaisraidat. Jos viimeisin Stop epäonnistui,
-    /// raidat jätetään väliaikaiskansioon, jotta nauhoitus ei katoa.
+    /// Releases the devices and deletes the unmerged temporary tracks. If the last Stop failed,
+    /// the tracks are left in the temporary folder, so that the recording is not lost.
     /// </summary>
     public void Dispose()
     {
@@ -143,8 +143,8 @@ public sealed class Recorder : IDisposable
         File.Delete(speakerPath);
     }
 
-    // shortcut: raidat kohdistetaan näytteitä laskemalla, ei laitteistoaikaleimoilla; eri äänilaitteiden kellot
-    // voivat ajautua sekunteja tunnissa. Päivitetään QPC-aikaleimoihin, jos ajautuminen haittaa käytössä.
+    // shortcut: the tracks are aligned by counting samples, not by hardware timestamps; the clocks of different audio devices
+    // can drift seconds in an hour. Change to QPC timestamps if the drift bothers in use.
     internal static void MergeToStereo(string leftPath, string rightPath, string targetPath)
     {
         using var left = new WaveFileReader(leftPath);

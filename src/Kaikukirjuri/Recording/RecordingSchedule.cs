@@ -3,20 +3,20 @@ using System.Globalization;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Ajastetun nauhoituksen kellonajat. Käyttäjä antaa pelkän kellonajan (esim. "14.30" tai "9:05"), ja se
-/// tulkitaan seuraavaksi kyseiseksi hetkeksi annetun ajan jälkeen: mennyt kellonaika siirtyy huomiselle,
-/// ja lopetusaika, joka on ennen alkua, siirtyy alkua seuraavalle päivälle.
+/// The clock times of a scheduled recording. The user gives just a clock time (e.g. "14.30" or "9:05"), and it
+/// is interpreted as the next such moment after the given time: a past clock time moves to tomorrow,
+/// and an end time that is before the start moves to the day after the start.
 /// </summary>
 /// <example>
 /// <code>
-/// RecordingSchedule.Next("9.00", new DateTime(2026, 11, 16, 14, 0, 0)) // 17.11.2026 klo 9.00
+/// RecordingSchedule.Next("9.00", new DateTime(2026, 11, 16, 14, 0, 0)) // 17.11.2026 at 9.00
 /// </code>
 /// </example>
 public static class RecordingSchedule
 {
     /// <summary>
-    /// Palauttaa kellonajan seuraavan esiintymän ajan <paramref name="after"/> jälkeen, tai null, jos teksti
-    /// on tyhjä tai ei ole kellonaika.
+    /// Returns the next occurrence of the clock time after the time <paramref name="after"/>, or null if the text
+    /// is empty or not a clock time.
     /// </summary>
     public static DateTime? Next(string text, DateTime after)
     {
@@ -26,7 +26,7 @@ public static class RecordingSchedule
         return candidate > after ? candidate : candidate.AddDays(1);
     }
 
-    /// <summary>Muotoilee ajan tilariville: tänään pelkkä kellonaika, muuten myös päivä.</summary>
+    /// <summary>Formats a time for the status line: just the clock time for today, otherwise the date too.</summary>
     /// <example>
     /// <code>
     /// RecordingSchedule.Format(new DateTime(2026, 11, 17, 9, 0, 0), new DateTime(2026, 11, 16)) // "17.11. klo 9.00"
