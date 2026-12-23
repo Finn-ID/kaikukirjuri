@@ -1,12 +1,12 @@
-"""Piirtää Kaikukirjurin käynnistysikonin ja tallentaa sen monikokoisena .ico-tiedostona.
+"""Draws Kaikukirjuri's launch icon and saves it as a multi-size .ico file.
 
-Käyttö: python tools/make_icon.py
-Tulos:  src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) ja esikatselu .png,
-        sekä Microsoft Storen MSIX-paketin logot kansioon packaging/Images
+Usage: python tools/make_icon.py
+Result: src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) and a preview .png,
+        and the logos of the Microsoft Store MSIX package in the folder packaging/Images
 
-Aihe: kaiku muuttuu tekstiksi. Vasemmalta lähtevät kolme kaiun kaarta jatkuvat
-oikealle tekstiriveinä, joiden pituus lyhenee kuin kappaleen lopussa.
-Pohja on Windows 11:n pyöristetty neliö syvänsinisellä liukuvärillä.
+Theme: an echo turns into text. A sound source and two echo arcs on the left continue
+to the right as three text lines, the last one shorter as at the end of a paragraph.
+The base is a Windows 11 rounded square with a deep blue gradient.
 """
 from pathlib import Path
 
@@ -39,7 +39,7 @@ def draw_icon(size):
 
 
 def draw_background(size):
-    """Pyöristetty neliö, jonka väri liukuu vasemmasta yläkulmasta oikeaan alakulmaan."""
+    """A rounded square whose colour blends from the top left corner to the bottom right corner."""
     gradient = Image.new("RGBA", (size, size))
     top_left, bottom_right = (24, 52, 120, 255), (37, 116, 196, 255)
     pixels = gradient.load()
@@ -55,7 +55,7 @@ def draw_background(size):
 
 
 def draw_echo_lines(draw, size):
-    """Vasemmalla äänilähde ja kaksi haalenevaa kaikukaarta, oikealla kolme tekstiriviä kuin kappale."""
+    """On the left a sound source and two fading echo arcs, on the right three lines of text like a paragraph."""
     u = size / 1024
     origin_x, origin_y = 210 * u, 512 * u
     stroke = round(68 * u)

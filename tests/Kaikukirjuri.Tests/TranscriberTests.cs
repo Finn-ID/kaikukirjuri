@@ -1,15 +1,14 @@
 using Kaikukirjuri.Transcription;
 using Whisper.net;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests;
 
 public class TranscriberTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task First_minute_mentions_forest_fire()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(60), "Puhuja", null, CancellationToken.None);
@@ -22,10 +21,10 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.True(result[0].Start < TimeSpan.FromSeconds(5));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Vocabulary_prompt_is_accepted_and_transcription_still_works()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath, "Metsäkeskus, Markku Remes, Juho Kokkonen, Sara Perttunen");
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(40), "Puhuja", null, CancellationToken.None);
@@ -33,20 +32,20 @@ public class TranscriberTests(ITestOutputHelper output)
         Assert.Contains(result, u => u.Text.Contains("Remes"));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Very_quiet_bleed_yields_nothing()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
         var bleed = TestAudio.PodcastSamples(20).Select(s => s * 0.003f).ToArray();
 
         Assert.Empty(await transcriber.TranscribeAsync(bleed, "Minä", null, CancellationToken.None));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Silence_yields_nothing()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
         Assert.Empty(await transcriber.TranscribeAsync(TestAudio.Silence(10), "Minä", null, CancellationToken.None));
     }
@@ -60,10 +59,10 @@ public class TranscriberTests(ITestOutputHelper output)
     public void Dtw_preset_is_chosen_by_model_file_name(string path, WhisperAlignmentHeadsPreset expected)
         => Assert.Equal(expected, Transcriber.DtwPresetFor(path));
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Utterances_carry_timed_words_that_match_their_text_and_lie_inside_the_audio()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(40), "Puhuja", null, CancellationToken.None);
@@ -78,10 +77,10 @@ public class TranscriberTests(ITestOutputHelper output)
         });
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Word_timings_can_be_switched_off()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         using var transcriber = new Transcriber(ModelStore.WhisperPath, ModelStore.VadPath, wordTimings: false);
 
         var result = await transcriber.TranscribeAsync(TestAudio.PodcastSamples(20), "Puhuja", null, CancellationToken.None);
@@ -170,4 +169,56 @@ public class TranscriberTests(ITestOutputHelper output)
     {
         Assert.Null(Transcriber.PrepareForDtw(new float[samples]));
     }
+
+    [Fact]
+    public void PackSpans_joins_neighbours_that_fit_in_one_window_and_keeps_the_rest_apart()
+    {
+        var groups = Transcriber.PackSpans([Span(0, 3), Span(5, 9), Span(20, 28), Span(29.5, 31), Span(33, 80), Span(82, 83)]);
+
+        Assert.Equal([[Span(0, 3), Span(5, 9), Span(20, 28)], [Span(29.5, 31)], [Span(33, 80)], [Span(82, 83)]], groups);
+    }
+
+    [Fact]
+    public void SilenceGaps_mutes_only_what_is_between_the_spans()
+    {
+        var audio = Enumerable.Repeat(0.5f, 10 * 16000).ToArray();
+
+        Transcriber.SilenceGaps(audio, TimeSpan.FromSeconds(100), [Span(100, 103), Span(105, 110)]);
+
+        Assert.All(audio[..(3 * 16000)], s => Assert.Equal(0.5f, s));
+        Assert.All(audio[(3 * 16000)..(5 * 16000)], s => Assert.Equal(0f, s));
+        Assert.All(audio[(5 * 16000)..], s => Assert.Equal(0.5f, s));
+    }
+
+    [Fact]
+    public void SplitAtGaps_cuts_a_line_at_a_gap_and_moves_a_word_that_starts_in_a_gap_to_the_next_span()
+    {
+        var group = new[] { Span(100, 101), Span(120, 124) };
+
+        var parts = Transcriber.SplitAtGaps(Line(100, 121, Word(100.2, "Joo."), Word(103, "Mennään"), Word(120.6, "eteenpäin.")), group).ToList();
+        var early = Transcriber.SplitAtGaps(Line(101, 123, Word(121, "Kiitos.")), group);
+
+        Assert.Equal([("Joo.", Span(100, 101)), ("Mennään eteenpäin.", Span(120, 121))], parts.Select(p => (p.Text, (p.Start, p.End))));
+        Assert.Equal(["Mennään", "eteenpäin."], parts[1].Words!.Select(w => w.Text));
+        Assert.All(parts[1].Words!, w => Assert.InRange(w.Start.TotalSeconds, 120, 124));
+        Assert.Equal(Span(120, 123), early.Select(p => (p.Start, p.End)).Single());
+    }
+
+    [Fact]
+    public void SpansToRetry_picks_only_the_spans_of_a_packed_group_that_got_no_line()
+    {
+        List<(TimeSpan Start, TimeSpan End)> group = [Span(100, 101), Span(105, 107), Span(110, 111)];
+
+        Assert.Equal([Span(105, 107)], Transcriber.SpansToRetry(group, [Line(100, 101), Line(110, 110)]));
+        Assert.Equal(group, Transcriber.SpansToRetry(group, []));
+        Assert.Empty(Transcriber.SpansToRetry(group, [Line(100, 110)]));
+        Assert.Empty(Transcriber.SpansToRetry([Span(100, 101)], []));
+    }
+
+    private static Utterance Line(double start, double end, params TimedWord[] words) =>
+        new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), "Minä", string.Join(' ', words.Select(w => w.Text)), words);
+
+    private static TimedWord Word(double start, string text) => new(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(start + 0.4), text);
+
+    private static (TimeSpan Start, TimeSpan End) Span(double start, double end) => (TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end));
 }

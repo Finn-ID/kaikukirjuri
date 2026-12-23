@@ -4,15 +4,15 @@ using System.IO;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Tulostiedostojen nimeäminen nauhoituksen alkuajan mukaan ilman olemassa olevien tiedostojen ylikirjoitusta.
+/// Naming the output files by the start time of the recording without overwriting existing files.
 /// </summary>
 public static class OutputFiles
 {
-    /// <summary>Esim. "2026-10-20 14-30".</summary>
+    /// <summary>E.g. "2026-10-20 14-30".</summary>
     public static string BaseName(DateTime startedAt) => startedAt.ToString("yyyy-MM-dd HH-mm", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Äänitteen tiedostonimi: alkuaika, valinnainen otsikko ja pääte " nauhoitus.wav".
+    /// The file name of a recording: start time, optional title and the ending " nauhoitus.wav".
     /// </summary>
     /// <example>
     /// <code>
@@ -23,8 +23,8 @@ public static class OutputFiles
         SafeTitle(title) is { Length: > 0 } safe ? $"{BaseName(startedAt)} {safe} nauhoitus.wav" : $"{BaseName(startedAt)} nauhoitus.wav";
 
     /// <summary>
-    /// Tekee otsikosta tiedostonimeen kelpaavan: kielletyt merkit korvataan välilyönnillä, peräkkäiset välit
-    /// yhdistetään, pituus rajataan ja loppupisteet poistetaan (Windows ei salli pistettä nimen lopussa).
+    /// Makes a title valid for a file name: forbidden characters are replaced with a space, consecutive spaces are
+    /// joined, the length is limited and trailing dots are removed (Windows does not allow a dot at the end of a name).
     /// </summary>
     /// <example>
     /// <code>
@@ -40,7 +40,7 @@ public static class OutputFiles
     }
 
     /// <summary>
-    /// Palauttaa polun, jota ei vielä ole: "x.txt", sitten "x (2).txt", "x (3).txt" jne.
+    /// Returns a path that does not exist yet: "x.txt", then "x (2).txt", "x (3).txt" and so on.
     /// </summary>
     public static string NextFreePath(string folder, string fileName)
     {

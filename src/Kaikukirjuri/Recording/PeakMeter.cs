@@ -3,20 +3,20 @@ using System.Runtime.InteropServices;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Pitää kirjaa suurimmasta äänihuipusta edellisestä lukukerrasta lähtien. Lisäys tulee äänisäikeeltä
-/// ja luku käyttöliittymäsäikeeltä, joten tila on lukon takana.
+/// Keeps track of the highest audio peak since the previous read. Adding comes from the audio thread
+/// and reading from the UI thread, so the state is behind a lock.
 /// </summary>
 /// <example>
 /// <code>
 /// var meter = new PeakMeter();
-/// meter.Add(pcm16);          // äänisäie
-/// var peak = meter.Take();   // UI-säie: suurin huippu ja nollaus
+/// meter.Add(pcm16);          // audio thread
+/// var peak = meter.Take();   // UI thread: highest peak and reset
 /// </code>
 /// </example>
 public sealed class PeakMeter
 {
     /// <summary>
-    /// Lisää 16-bittisen PCM-puskurin huipun (0–1) ja palauttaa sen. Tyhjä puskuri ei muuta tilaa.
+    /// Adds the peak (0–1) of a 16-bit PCM buffer and returns it. An empty buffer does not change the state.
     /// </summary>
     public float Add(ReadOnlySpan<byte> pcm16)
     {
@@ -25,7 +25,7 @@ public sealed class PeakMeter
         return peak;
     }
 
-    /// <summary>Palauttaa suurimman huipun edellisestä kutsusta ja nollaa sen.</summary>
+    /// <summary>Returns the highest peak since the previous call and resets it.</summary>
     public float Take()
     {
         lock (gate)

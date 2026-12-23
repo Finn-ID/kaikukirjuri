@@ -15,7 +15,7 @@ public static partial class TranscriptBuilder
     /// confidences of the turns its words took (see <see cref="MeanConfidence"/>); a word relabeled by the smoothing
     /// step counts as unknown, because the confidence of its original turn belonged to another speaker.
     /// </summary>
-    /// <param name="label">Tunnisteen alku, esim. "Puhuja" tai "Huone".</param>
+    /// <param name="label">Start of the label, e.g. "Puhuja" or "Huone".</param>
     /// <example>
     /// <code>
     /// AssignSpeakers(micTrack, micSpans, TranscriptBuilder.Room, TranscriptBuilder.Room); // "Huone 1", "Huone 2"…

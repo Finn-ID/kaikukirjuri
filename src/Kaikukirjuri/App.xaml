@@ -4,7 +4,7 @@
              StartupUri="MainWindow.xaml"
              ThemeMode="System">
     <Application.Resources>
-        <!-- Kortti on Windows 11:n kerrosmallin sisältökerros Mica-pohjan päällä (LayerFillColorDefaultBrush). -->
+        <!-- A card is the content layer of the Windows 11 layering model on top of the Mica base (LayerFillColorDefaultBrush). -->
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
@@ -25,9 +25,9 @@
             <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
         <!--
-            Kentän viereinen info-kuvake: vihje näkyy hiirellä nopeasti ja näppäimistöfokuksella (ToolTipService näyttää
-            vihjeen fokuksella oletuksena), ja ruudunlukija lukee nimen sekä vihjeen ohjetekstinä. Label, koska se on
-            fokusoitava Control ja sillä on automaatiovertainen; kenttäkohtaisesti annetaan vain ToolTip.
+            The info icon next to a field: the hint appears quickly with the mouse and with keyboard focus (ToolTipService shows
+            the hint on focus by default), and a screen reader reads the name and the hint as help text. A Label, because it is
+            a focusable Control and it has an automation peer; only the ToolTip is given per field.
         -->
         <Style x:Key="InfoIcon" TargetType="Label">
             <Setter Property="Content" Value="&#xE946;" />
@@ -44,7 +44,7 @@
             <Setter Property="ToolTipService.ShowDuration" Value="20000" />
             <Setter Property="AutomationProperties.Name" Value="Lisätietoa" />
         </Style>
-        <!-- Fluentin oletusraita on tumma ja täyttö aksenttisininen, joten ne eivät erotu; hillitty raita ja vihreä täyttö erottuvat kummassakin teemassa. -->
+        <!-- Fluent's default track is dark and the fill accent blue, so they do not stand out; a subdued track and a green fill stand out in both themes. -->
         <Style x:Key="LevelBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
             <Setter Property="Maximum" Value="1" />
             <Setter Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using Kaikukirjuri.Transcription;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests.DiarizationEval;
 
@@ -21,12 +20,12 @@ namespace Kaikukirjuri.Tests.DiarizationEval;
 /// </summary>
 public class DiarizationEvalTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "DiarizationEval")]
+    [Fact, Trait("Category", "DiarizationEval")]
     public async Task Recordings_in_eval_folder_are_scored()
     {
         var folder = Environment.GetEnvironmentVariable("KAIKUKIRJURI_EVAL_DIR");
-        Skip.If(string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder), "set KAIKUKIRJURI_EVAL_DIR");
-        Skip.If(!ModelStore.AllPresent(), "models missing");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder), "set KAIKUKIRJURI_EVAL_DIR");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "models missing");
         var settings = EvalSettings.FromEnvironment();
         output.WriteLine(settings.Describe());
 

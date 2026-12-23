@@ -5,6 +5,19 @@ namespace Kaikukirjuri.Tests;
 public class TranscriptionJobTests
 {
     [Fact]
+    public async Task The_next_job_waits_until_an_abandoned_speaker_separation_has_stopped()
+    {
+        using var queue = new SemaphoreSlim(0, 1);
+        var separation = new TaskCompletionSource();
+        TranscriptionJob.ReleaseAfter(separation.Task, queue);
+        Assert.False(await queue.WaitAsync(50));
+
+        separation.SetException(new InvalidOperationException());
+
+        Assert.True(await queue.WaitAsync(5000));
+    }
+
+    [Fact]
     public void Prompt_lists_participants_first_then_vocabulary()
     {
         Assert.Equal("Matti, Liisa, Finn-ID, WMS", TranscriptionJob.Prompt(" Matti ,, Liisa", "Finn-ID, WMS, matti"));
@@ -77,6 +90,45 @@ public class TranscriptionJobTests
         Assert.Empty(Directory.GetFiles(dir, "*.txt"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Transcription_waits_for_a_model_update_and_starts_whether_it_succeeded_or_failed(bool succeeds)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        var update = new TaskCompletionSource();
+
+        var job = TranscriptionJob.RunAsync(wav, DateTime.Now, new TranscriptionOptions(null, dir), new Progress<string>(), CancellationToken.None, modelUpdate: update.Task);
+        await Task.Delay(300);
+        Assert.False(job.IsCompleted);
+        Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+
+        if (succeeds) update.SetResult();
+        else update.SetException(new IOException());
+        var (_, path) = await job.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_transcription_that_waits_for_a_model_update_writes_nothing_and_lets_the_next_one_run()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        using var cts = new CancellationTokenSource();
+        var options = new TranscriptionOptions(null, dir);
+        var waiting = TranscriptionJob.RunAsync(wav, DateTime.Now, options, new Progress<string>(), cts.Token, modelUpdate: new TaskCompletionSource().Task);
+
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+        await TranscriptionJob.RunAsync(wav, DateTime.Now, options, new Progress<string>(), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public async Task Recording_shorter_than_a_second_gives_a_note_instead_of_transcription()
     {
@@ -89,6 +141,49 @@ public class TranscriptionJobTests
         Assert.StartsWith("Kaikukirjuri – nauhoitus 20.10.2026 klo 14:30", text);
         Assert.Contains("liian lyhyt", text);
         Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Text_goes_to_the_fallback_folder_when_the_output_folder_cannot_be_used()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var fallback = Path.Combine(dir, "oletus");
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        var warnings = new Messages();
+
+        var (text, path) = await TranscriptionJob.RunAsync(wav, DateTime.Now, new TranscriptionOptions(null, FolderInside(wav), FallbackFolder: fallback), new Progress<string>(), CancellationToken.None, warnings: warnings);
+
+        Assert.Equal(Path.Combine(fallback, "2026-10-20 14-30 litterointi.txt"), path);
+        Assert.Equal(text, File.ReadAllText(path!));
+        Assert.EndsWith($"teksti tallennettiin kansioon {fallback}", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public async Task Text_that_cannot_be_saved_anywhere_is_still_returned_with_a_warning()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
+        TestAudio.WriteStereo(wav, new float[8000], new float[8000]);
+        var warnings = new Messages();
+
+        var (text, path) = await TranscriptionJob.RunAsync(wav, DateTime.Now, new TranscriptionOptions(null, FolderInside(wav), FallbackFolder: FolderInside(wav) + "2"), new Progress<string>(), CancellationToken.None, warnings: warnings);
+
+        Assert.Null(path);
+        Assert.Contains("liian lyhyt", text);
+        Assert.StartsWith("Tekstiä ei ole tallennettu", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void Cancelled_text_is_not_saved_in_the_fallback_folder_either()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var file = Path.Combine(dir, "a.wav");
+        File.WriteAllText(file, "");
+        var options = new TranscriptionOptions(null, FolderInside(file), FallbackFolder: dir);
+
+        Assert.Throws<OperationCanceledException>(() => TranscriptionJob.Write(file, options, "teksti", new Messages(), new CancellationToken(canceled: true)));
+        Assert.Equal([file], Directory.GetFiles(dir));
     }
 
     [Fact]
@@ -145,10 +240,10 @@ public class TranscriptionJobTests
         Assert.StartsWith("Uusi nauhoitus-ohje – nauhoitus 30.10.2026 klo 10:00, kesto 0 min\r\nOsallistujat: Matti, Liisa\r\n", text);
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Room_mode_labels_microphone_speakers_as_room()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var podcast = TestAudio.PodcastSamples(60);
         var dir = Directory.CreateTempSubdirectory().FullName;
         var wav = Path.Combine(dir, "2026-10-20 14-30 nauhoitus.wav");
@@ -160,10 +255,10 @@ public class TranscriptionJobTests
         Assert.DoesNotContain("] Minä: ", text);
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Stereo_wav_produces_me_and_speaker_lines()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var podcast = TestAudio.PodcastSamples(90);
         var left = podcast[..(16000 * 30)];
         var right = podcast[(16000 * 30)..];
@@ -176,16 +271,16 @@ public class TranscriptionJobTests
         Assert.StartsWith("Kaikukirjuri – nauhoitus 20.10.2026 klo 14:30", text);
         Assert.Contains("] Minä: ", text);
         Assert.Contains("] Puhuja 1: ", text);
-        Assert.Equal(UncertainWords.Clean(text), File.ReadAllText(path));
-        Assert.DoesNotContain(UncertainWords.Start, File.ReadAllText(path));
-        Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(path)[..3]);
+        Assert.Equal(UncertainWords.Clean(text), File.ReadAllText(path!));
+        Assert.DoesNotContain(UncertainWords.Start, File.ReadAllText(path!));
+        Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(path!)[..3]);
         Assert.DoesNotContain('\n', text.Replace("\r\n", ""));
     }
 
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task External_file_is_transcribed_without_me_lines()
     {
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var dir = Directory.CreateTempSubdirectory().FullName;
         var mp3 = Path.Combine(dir, "palaveri.mp3");
         TestAudio.WriteMp3(mp3, TestAudio.PodcastSamples(30), 16000);
@@ -195,5 +290,14 @@ public class TranscriptionJobTests
         Assert.Contains("] Puhuja ", text);
         Assert.DoesNotContain("] Minä: ", text);
         Assert.Equal(Path.Combine(dir, "palaveri litterointi.txt"), path);
+    }
+
+    /// <summary>A folder path that cannot be created, because its parent is a file.</summary>
+    private static string FolderInside(string file) => Path.Combine(file, "kansio");
+
+    /// <summary>Collects the reported messages at once, unlike <see cref="Progress{T}"/>, which reports them later on another thread.</summary>
+    private sealed class Messages : List<string>, IProgress<string>
+    {
+        public void Report(string value) => Add(value);
     }
 }

@@ -163,6 +163,32 @@ public class MoveLineTests : IDisposable
         Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
     }
 
+    [Fact]
+    public void An_unsaved_text_is_saved_over_its_own_file_or_next_to_it_when_that_one_is_locked()
+    {
+        var path = Path.Combine(folder, "x litterointi.txt");
+        File.WriteAllText(path, "vanha");
+        string? SaveAgain(string? file) => TranscriptFile.SaveAgain(file, "uusi", "vanha", Path.Combine(folder, "x nauhoitus.wav"), new TranscriptionOptions(null, folder));
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(Path.Combine(folder, "x litterointi (2).txt"), SaveAgain(path));
+        Assert.Equal("vanha", File.ReadAllText(path));
+
+        Assert.Equal(path, SaveAgain(path));
+        Assert.Equal("uusi", File.ReadAllText(path));
+        Assert.Equal(Path.Combine(folder, "x litterointi (3).txt"), SaveAgain(null));
+    }
+
+    [Fact]
+    public void An_unsaved_text_that_still_cannot_be_saved_gives_no_path()
+    {
+        var file = Path.Combine(folder, "a.wav");
+        File.WriteAllText(file, "");
+
+        Assert.Null(TranscriptFile.SaveAgain(null, "uusi", "", file, new TranscriptionOptions(null, Path.Combine(file, "kansio"))));
+        Assert.Equal([file], Directory.GetFiles(folder));
+    }
+
     public void Dispose() => Directory.Delete(folder, recursive: true);
 
     private readonly string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kaikukirjuri-move-" + Guid.NewGuid().ToString("N"))).FullName;

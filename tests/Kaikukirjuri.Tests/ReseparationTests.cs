@@ -220,7 +220,7 @@ public class ReseparationTests
             new(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5), TranscriptBuilder.Others, "Ensimmäinen puhuu tässä."),
             new(TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(8), TranscriptBuilder.Others, "Toinen vastaa nyt."),
         ];
-        await WhisperCache.SaveAsync(audio, mode, microphone, speakers, CancellationToken.None, cacheFolder);
+        WhisperCache.Save(audio, mode, microphone, speakers, CancellationToken.None, cacheFolder);
 
         var previous = TranscriptBuilder.Format([], new DateTime(2026, 12, 3, 10, 0, 0), TimeSpan.FromSeconds(10), "Viikkopalaveri", "Matti, Liisa")
             + "[00:00:00] Minä: Terve kaikille.\r\n[00:00:03] Maija: Ensimmäinen puhuu tässä.\r\n[00:00:06] Maija: Toinen vastaa nyt.\r\n";

@@ -35,7 +35,7 @@ Store päivittää sovelluksen automaattisesti, eikä SmartScreen-varoitusta tul
    | Paketti | Koko | Milloin |
    |---|---|---|
    | `Kaikukirjuri-<versio>-win-x64.zip` | n. 90 Mt | **Suositus useimmille.** Sisältää .NET-ajonaikaisen ympäristön, eikä muuta tarvitse asentaa. |
-   | `Kaikukirjuri-<versio>-win-x64-dotnet-required.zip` | n. 30 Mt | Pienempi lataus, jos koneessa on jo [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) tai voit asentaa sen. Jos se puuttuu, sovellus ilmoittaa käynnistyessään ja tarjoaa latauslinkin. |
+   | `Kaikukirjuri-<versio>-win-x64-dotnet-required.zip` | n. 25 Mt | Pienempi lataus, jos koneessa on jo [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) tai voit asentaa sen. Jos se puuttuu, sovellus ilmoittaa käynnistyessään ja tarjoaa latauslinkin. |
 
 2. Pura zip haluamaasi kansioon, esim. `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
 3. Käynnistä `Kaikukirjuri.exe`.
@@ -72,17 +72,18 @@ tarkistaa asennetusta sovelluksesta komennolla
 - Näytönohjain, jolla on Vulkan-ajuri (integroitu Radeon/Intel riittää;
   myös NVIDIA toimii). Ilman sitä litterointi toimii prosessorilla, mutta
   noin viisi kertaa hitaammin.
-- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+- Noin 2 Gt levytilaa malleille (`%LOCALAPPDATA%\Kaikukirjuri\models`) ja
+  saman verran lisää, kun päivitetyn mallin edellinen versio on tallessa
 
 ### Nopeus
 
 Litteroinnin kesto riippuu ennen kaikkea näytönohjaimesta, koska lähes koko
 ajan vie Whisper-puheentunnistus, joka ajetaan näytönohjaimella.
 Puhujantunnistus ajetaan prosessorilla samaan aikaan, ja se vie tunnin
-palaverista vain alle minuutin.
+palaverista vain muutaman minuutin.
 
 - Vertailukone: AMD Ryzen 9 PRO 8945HS ja sen integroitu Radeon 780M
-  -näytönohjain. Tunnin palaveri litteroituu noin 10–12 minuutissa.
+  -näytönohjain. Tunnin palaveri litteroituu noin 12–13 minuutissa.
 - Erillinen näytönohjain on tyypillisesti moninkertaisesti integroitua
   nopeampi, joten litterointi lyhenee vastaavasti. Muilla laitteilla
   nopeutta ei ole mitattu.
@@ -153,11 +154,23 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
 
 1. Ensimmäisellä käynnistyksellä sovellus lataa mallit (noin 1,7 Gt). Jos
    lataus ei onnistu, tiedostot voi kopioida käsin asetuksissa näkyvään
-   mallikansioon. Minuutti käynnistyksen jälkeen sovellus tarkistaa
+   mallikansioon. Nauhoittaa voi jo latauksen aikana: litteroi äänite
+   latauksen jälkeen napista **Litteroi tiedosto…**.
+   Minuutti käynnistyksen jälkeen sovellus tarkistaa
    taustalla, onko Hugging Facessa uudempi versio ladatuista malleista.
    Jos on, tilarivillä näkyy nappi **Päivitä malli**. Päivitys ladataan
-   kokonaan ennen vanhan mallin korvaamista, eikä sitä tehdä kesken
-   nauhoituksen tai litteroinnin.
+   kokonaan ennen vanhan mallin korvaamista, eikä sitä voi aloittaa kesken
+   nauhoituksen tai litteroinnin. Nauhoitus voi alkaa päivityksen aikana,
+   myös ajastettuna, ja se litteroidaan, kun päivitys on päättynyt.
+   Edellinen versio jää talteen: jos teksti
+   huononee, palaa siihen asetusten kohdasta **Käyttämättömät mallit**.
+   Versioita voi verrata litteroimalla saman äänitteen uudelleen, sillä uusi
+   teksti tallentuu omaan tiedostoonsa. Sovellus ei poista malleja itse.
+   Kahden viikon kuluttua se ehdottaa vanhan version siirtämistä
+   roskakoriin, ja sen voi tehdä myös asetuksista. Edellisiä versioita
+   säilyy yksi, joten poista se ennen mallin seuraavaa päivitystä. Pidä omat
+   mallisi muussa kansiossa ja valitse ne napista **Oma tiedosto…**, niin
+   päivitys ei koske niihin.
 2. Valitse mikrofoni ja äänilähtö (oletuksena Teamsin käyttämät laitteet)
    ja palaveritila: **Etäpalaveri** (Teams, Zoom, Meet tai puhelu;
    mikrofonissa puhut vain sinä) tai **Neuvotteluhuone** (pöytämikrofoni
@@ -179,9 +192,12 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
 3. Paina **Nauhoita**. Tasopalkit näyttävät, että molemmilta raidoilta
    tulee ääntä; jos mikrofoni on mykkä 30 sekuntia (tai etäpalaverissa
    kaiuttimet minuutin), tilarivi huomauttaa siitä. Kone ei mene
-   lepotilaan nauhoituksen aikana.
+   lepotilaan nauhoituksen aikana. Jos sovellus tai kone sammuu kesken
+   nauhoituksen, sovellus palauttaa äänitteen seuraavassa käynnistyksessä
+   tallennuskansioon nimellä `… palautettu nauhoitus.wav`. Litteroi se
+   napista **Litteroi tiedosto…**.
 4. Paina **Pysäytä**. Litterointi valmistuu taustalla; tunnin palaveri vie
-   vertailukoneella noin 10–12 minuuttia ja tehokkaammalla näytönohjaimella
+   vertailukoneella noin 12–13 minuuttia ja tehokkaammalla näytönohjaimella
    vähemmän (katso [Nopeus](#nopeus)).
    Tilarivi ja tehtäväpalkin kuvake näyttävät puhe tekstiksi -vaiheen
    edistymisen ja arvion sen kestosta; sen jälkeen voi vielä kestää
@@ -189,7 +205,10 @@ kellonaikana (esim. `14.00` ja `15.30`; myös `14:00` ja `14` käyvät).
    painike vilkkuu, kun litterointi on valmis.
 5. Teksti näkyy sovelluksessa ja tallentuu tallennuskansioon
    (oletus `%USERPROFILE%\Kaikukirjuri`) nimellä
-   `2026-10-20 14-30 litterointi.txt`. Äänite säilyy viereen
+   `2026-10-20 14-30 litterointi.txt`. Jos tallennuskansioon ei voi
+   tallentaa, äänite ja teksti menevät oletuskansioon, ja tilarivi kertoo
+   siitä. Jos sekään ei onnistu, teksti näkyy silti sovelluksessa, josta sen
+   voi kopioida talteen. Äänite säilyy viereen
    `nauhoitus.wav`-tiedostona, ja sen voi litteroida uudelleen napista
    **Litteroi tiedosto…**. Sama nappi litteroi myös muualta tuodun
    äänitiedoston (MP3, M4A, WMA tai WAV); sellainen käsitellään kokonaan

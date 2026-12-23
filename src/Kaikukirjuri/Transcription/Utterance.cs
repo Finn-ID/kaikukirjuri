@@ -1,7 +1,7 @@
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Yksi litteroitu puheenvuoro: aikaväli, puhujan nimi ("Minä", "Puhuja 1"…) ja teksti.
+/// One transcribed utterance: time range, speaker name ("Minä", "Puhuja 1"…) and text.
 /// <paramref name="Words"/> are the timed words of <paramref name="Text"/> when Whisper gave word timings (null
 /// otherwise); speaker assignment uses them to split a segment at speaker changes and then drops them.
 /// <paramref name="Confidence"/> is how clearly the diarization put the utterance under its speaker (the speech-weighted

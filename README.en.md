@@ -38,7 +38,7 @@ The Store updates the app automatically and there is no SmartScreen warning.
    | Package | Size | When |
    |---|---|---|
    | `Kaikukirjuri-<version>-win-x64.zip` | approx. 90 MB | **Recommended for most users.** Includes the .NET runtime; nothing else to install. |
-   | `Kaikukirjuri-<version>-win-x64-dotnet-required.zip` | approx. 30 MB | Smaller download if [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is already installed or you can install it. If it is missing, the app tells you on start and offers a download link. |
+   | `Kaikukirjuri-<version>-win-x64-dotnet-required.zip` | approx. 25 MB | Smaller download if [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is already installed or you can install it. If it is missing, the app tells you on start and offers a download link. |
 
 2. Extract the zip to a folder of your choice, e.g.
    `%LOCALAPPDATA%\Programs\Kaikukirjuri`.
@@ -76,16 +76,17 @@ checked on an installed copy with
   NVIDIA works too). Without it transcription runs on the CPU, about five
   times slower.
 - About 2 GB of disk space for the models (`%LOCALAPPDATA%\Kaikukirjuri\models`)
+  and as much again while the previous version of an updated model is kept
 
 ### Speed
 
 How long transcription takes depends above all on the graphics card, because
 almost all of the time goes to Whisper speech recognition, which runs on the
-GPU. Speaker separation runs on the CPU at the same time and takes less than
-a minute for a one-hour meeting.
+GPU. Speaker separation runs on the CPU at the same time and takes only a
+few minutes for a one-hour meeting.
 
 - Reference machine: AMD Ryzen 9 PRO 8945HS with its integrated Radeon 780M
-  graphics. A one-hour meeting is transcribed in about 10–12 minutes.
+  graphics. A one-hour meeting is transcribed in about 12–13 minutes.
 - A dedicated graphics card is typically several times faster than an
   integrated one, so transcription gets correspondingly shorter. Speed has
   not been measured on other hardware.
@@ -152,11 +153,22 @@ näkymä** returns to the simple view. The chosen view is remembered.
 
 1. On first launch the app downloads the models (about 1.7 GB). If the
    download fails, the files can be copied manually to the model folder
-   shown in the settings. A minute after launch the app checks in the
+   shown in the settings. You can record while the models download: transcribe
+   the recording afterwards with **Litteroi tiedosto…** (transcribe file).
+   A minute after launch the app checks in the
    background whether Hugging Face has a newer version of the downloaded
    models, and if so shows an update button. The update is downloaded fully
-   before the old model is replaced, and never during recording or
-   transcription.
+   before the old model is replaced, and it cannot be started during recording
+   or transcription. A recording can start during the update, also by schedule,
+   and is transcribed when the update has ended.
+   The previous version is kept: if the text gets worse, go
+   back to it under **Käyttämättömät mallit** (unused models) in the settings.
+   To compare versions, transcribe the same recording again; the new text gets
+   its own file. The app never deletes models by itself. After two weeks it
+   suggests moving the old version to the Recycle Bin, which can also be done
+   in the settings. One previous version is kept, so remove it before the next
+   update of the same model. Keep your own models in another folder and choose
+   them with **Oma tiedosto…** (own file), so that an update never touches them.
 2. Choose the microphone and audio output (by default the devices Teams
    uses) and the meeting mode: **Etäpalaveri** (remote meeting: Teams, Zoom,
    Meet or a phone call; only you speak into the microphone) or
@@ -172,13 +184,19 @@ näkymä** returns to the simple view. The chosen view is remembered.
 3. Press record. Level meters show that sound is coming from both tracks; if
    the microphone is silent for 30 seconds (or the loudspeakers for a minute
    in a remote meeting), the status bar warns about it. The computer does
-   not go to sleep while recording.
+   not go to sleep while recording. If the app or the computer shuts down in
+   the middle of a recording, the app recovers the audio at the next start as
+   `… palautettu nauhoitus.wav` in the output folder. Transcribe it with
+   **Litteroi tiedosto…**.
 4. Press stop. Transcription runs in the background; a one-hour meeting
-   takes about 10–12 minutes on the reference machine and less with a more
+   takes about 12–13 minutes on the reference machine and less with a more
    powerful GPU (see [Speed](#speed)). The status bar and taskbar icon show progress, and
    the taskbar button flashes when the transcription is ready.
 5. The text is shown in the app and saved to the output folder (default
-   `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. The
+   `%USERPROFILE%\Kaikukirjuri`) as `2026-10-20 14-30 litterointi.txt`. If the
+   output folder cannot be written to, the recording and the text go to the
+   default folder, and the status bar says so. If that fails too, the text is
+   still shown in the app, so that you can copy it. The
    recording is kept next to it as a `nauhoitus.wav` file and can be
    transcribed again with **Litteroi tiedosto…** (transcribe file). The same
    button also transcribes audio files from elsewhere (MP3, M4A, WMA or

@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace Kaikukirjuri;
 
 /// <summary>
-/// Käyttäjän asetukset: tallennuskansio, viimeksi valitut äänilaitteet, palaveritila ja valinnainen oma Whisper-malli.
-/// Tallennetaan JSON-tiedostona; puuttuva, rikkinäinen tai lukittu tiedosto antaa oletukset, jotta sovellus
-/// käynnistyy aina.
+/// The user's settings: output folder, last chosen audio devices, meeting mode and optionally the user's own Whisper model.
+/// Saved as a JSON file; a missing, broken or locked file gives the defaults, so that the application
+/// always starts.
 /// </summary>
 public sealed class Settings
 {
@@ -20,19 +20,22 @@ public sealed class Settings
     public string? OutputId { get; set; }
     public string? WhisperModelPath { get; set; }
 
-    /// <summary>Nimet ja termit, jotka annetaan Whisperille vihjeeksi (esim. "Finn-ID, Matti Meikäläinen, WAV").</summary>
+    /// <summary>Names of unused model files that the user has chosen to keep; the app does not suggest removing them.</summary>
+    public List<string> KeptModelFiles { get; set; } = [];
+
+    /// <summary>Names and terms given to Whisper as a prompt (e.g. "Finn-ID, Matti Meikäläinen, WAV").</summary>
     public string? Vocabulary { get; set; }
 
     /// <summary>
-    /// Viimeksi annettu puhujamäärä; null = tunnistetaan automaattisesti. Etäpalaverissa kaiuttimista kuuluvat
-    /// puhujat ilman käyttäjää, neuvotteluhuoneessa mikrofoniin puhuvat käyttäjä mukaan lukien.
+    /// The last given speaker count; null = detected automatically. In a remote meeting the people heard from the speakers
+    /// without the user, in a room meeting those speaking into the microphone including the user.
     /// </summary>
     public int? SpeakerCount { get; set; }
 
-    /// <summary>Etäpalaveri (oletus) tai neuvotteluhuone, jossa myös mikrofoniraidan puhujat erotellaan.</summary>
+    /// <summary>Remote meeting (default) or room meeting, in which the speakers of the microphone track are separated too.</summary>
     public Transcription.MeetingMode MeetingMode { get; set; }
 
-    /// <summary>Koko käyttöliittymä näkyvissä; oletuksena sovellus avautuu yksinkertaiseen näkymään.</summary>
+    /// <summary>The whole user interface visible; by default the application opens in the simple view.</summary>
     public bool ExpandedView { get; set; }
 
     public static string DefaultPath { get; } = Path.Combine(
@@ -50,11 +53,11 @@ public sealed class Settings
         }
     }
 
-    /// <summary>Kirjoittaa asetukset; IOException nousee kutsujalle, joka kertoo sen käyttäjälle.</summary>
+    /// <summary>Writes the settings; an IOException goes up to the caller, which reports it to the user.</summary>
     public void Save(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
+        AtomicFile.Write(path, JsonSerializer.Serialize(this, JsonOptions));
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };

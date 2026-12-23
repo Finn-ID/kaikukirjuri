@@ -1,25 +1,24 @@
 using Kaikukirjuri.Recording;
 using Kaikukirjuri.Transcription;
 using NAudio.Wave;
-using Xunit.Abstractions;
 
 namespace Kaikukirjuri.Tests;
 
 /// <summary>
-/// Koko ketju oikeilla äänilaitteilla: podcastia toistetaan äänilähtöön, Recorder nauhoittaa loopbackin
-/// ja mikrofonin, ja TranscriptionJob litteroi tuloksen. Soittaa ääntä kaiuttimista, joten ajetaan vain
-/// pyydettäessä: KAIKUKIRJURI_PLAY_AUDIO=1.
+/// The whole chain with real audio devices: the podcast is played to the audio output, Recorder records the loopback
+/// and the microphone, and TranscriptionJob transcribes the result. Plays sound from the speakers, so it is run only
+/// on request: KAIKUKIRJURI_PLAY_AUDIO=1.
 /// </summary>
 public class EndToEndTests(ITestOutputHelper output)
 {
-    [SkippableFact, Trait("Category", "Integration")]
+    [Fact, Trait("Category", "Integration")]
     public async Task Played_podcast_is_transcribed_as_other_speaker()
     {
-        Skip.If(Environment.GetEnvironmentVariable("KAIKUKIRJURI_PLAY_AUDIO") != "1", "aseta KAIKUKIRJURI_PLAY_AUDIO=1");
-        Skip.If(!ModelStore.AllPresent(), "mallit puuttuvat");
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("KAIKUKIRJURI_PLAY_AUDIO") != "1", "aseta KAIKUKIRJURI_PLAY_AUDIO=1");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "mallit puuttuvat");
         var microphone = AudioDevices.DefaultMicrophone();
         var speakers = AudioDevices.DefaultOutput();
-        Skip.If(microphone is null || speakers is null, "ei äänilaitteita");
+        Assert.SkipWhen(microphone is null || speakers is null, "ei äänilaitteita");
 
         var dir = Directory.CreateTempSubdirectory().FullName;
         var startedAt = new DateTime(2026, 10, 20, 15, 0, 0);

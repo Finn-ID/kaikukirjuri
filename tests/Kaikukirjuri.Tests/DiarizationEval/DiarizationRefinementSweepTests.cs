@@ -28,14 +28,14 @@ namespace Kaikukirjuri.Tests.DiarizationEval;
 /// </example>
 public class DiarizationRefinementSweepTests
 {
-    [SkippableFact, Trait("Category", "DiarizationEval")]
+    [Fact, Trait("Category", "DiarizationEval")]
     public void Refinement_settings_are_scored_into_results_csv()
     {
         var folder = Variable("KAIKUKIRJURI_EVAL_DIR");
         var settingsPath = Variable("KAIKUKIRJURI_EVAL_REFINE");
         var resultsPath = Variable("KAIKUKIRJURI_EVAL_RESULTS");
-        Skip.If(folder is null || settingsPath is null || resultsPath is null, "set KAIKUKIRJURI_EVAL_DIR, KAIKUKIRJURI_EVAL_REFINE and KAIKUKIRJURI_EVAL_RESULTS");
-        Skip.If(!ModelStore.AllPresent(), "models missing");
+        Assert.SkipWhen(folder is null || settingsPath is null || resultsPath is null, "set KAIKUKIRJURI_EVAL_DIR, KAIKUKIRJURI_EVAL_REFINE and KAIKUKIRJURI_EVAL_RESULTS");
+        Assert.SkipWhen(!ModelStore.AllPresent(), "models missing");
 
         var settings = ReadSettings(settingsPath!);
         var finished = ReadFinishedKeys(resultsPath!);

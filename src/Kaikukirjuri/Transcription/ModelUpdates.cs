@@ -20,11 +20,12 @@ namespace Kaikukirjuri.Transcription;
 public static class ModelUpdates
 {
     /// <summary>
-    /// Palauttaa mallit, joiden lähteen sha256 eroaa paikallisesta. Paikallinen sha256 lasketaan vain,
-    /// kun lähde kertoo sha256-muotoisen tunnisteen. Malli ohitetaan, jos tunnistetta ei saada tai
-    /// paikallista tiedostoa ei voi lukea, koska tarkistus on vapaaehtoinen eikä saa häiritä käyttöä.
+    /// Returns the models whose source has another sha256 than the local file. The local sha256 is calculated only when
+    /// the source gives an identifier in the sha256 form. A model is skipped when there is no identifier or the local file
+    /// cannot be read, because the check is optional and must not disturb the user. A version that the user has gone back
+    /// from is skipped too: it is the one kept as the previous version.
     /// </summary>
-    /// <param name="fetchRemoteSha256">Hakee osoitteen sha256:n tai palauttaa null, jos sitä ei saada.</param>
+    /// <param name="fetchRemoteSha256">Fetches the sha256 of an address, or returns null when it is not available.</param>
     public static async Task<IReadOnlyList<ModelFile>> FindOutdatedAsync(
         IEnumerable<ModelFile> models, Func<string, CancellationToken, Task<string?>> fetchRemoteSha256, CancellationToken ct)
     {
@@ -32,7 +33,8 @@ public static class ModelUpdates
         foreach (var model in models)
         {
             if (await fetchRemoteSha256(model.Url, ct) is not { } remote) continue;
-            if (await TryLocalSha256Async(model.Path, ct) is { } local && local != remote)
+            if (await TryLocalSha256Async(model.Path, ct) is not { } local || local == remote) continue;
+            if (await TryLocalSha256Async(ModelStore.PreviousPathOf(model.Path), ct) != remote)
                 outdated.Add(model);
         }
         return outdated;
@@ -111,13 +113,13 @@ public static class ModelUpdates
         return Sha256FromGitHubRelease(await response.Content.ReadAsStringAsync(ct), asset.Name);
     }
 
-    /// <summary>Lukee sha256:n otsakkeesta X-Linked-ETag tai sen puuttuessa ETag; muu kuin sha256-muotoinen arvo → null.</summary>
+    /// <summary>Reads the sha256 from the X-Linked-ETag header, or ETag if it is missing; a value not in sha256 form → null.</summary>
     public static string? Sha256FromHeaders(HttpResponseHeaders headers) =>
         ParseSha256(FirstValue(headers, "X-Linked-ETag")) ?? ParseSha256(FirstValue(headers, "ETag"));
 
     /// <summary>
-    /// Poistaa ETagista heikon tunnisteen etuliitteen ja lainausmerkit ja palauttaa arvon pienillä
-    /// kirjaimilla, jos se on 64 heksamerkin sha256; muuten null.
+    /// Removes the weak identifier prefix and the quotation marks from an ETag and returns the value in lowercase
+    /// if it is a sha256 of 64 hex characters; otherwise null.
     /// </summary>
     /// <example>
     /// <code>
@@ -135,8 +137,8 @@ public static class ModelUpdates
     }
 
     /// <summary>
-    /// Palauttaa mallin sivutiedostoon tallennetun sha256:n. Jos sivutiedosto puuttuu tai on rikki,
-    /// laskee sha256:n tiedostosta ja tallentaa sen. Lukuvirhe → null.
+    /// Returns the sha256 saved in the model's side file. If the side file is missing or broken,
+    /// calculates the sha256 from the file and saves it. A read error → null.
     /// </summary>
     public static async Task<string?> TryLocalSha256Async(string modelPath, CancellationToken ct)
     {

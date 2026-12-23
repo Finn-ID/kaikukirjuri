@@ -8,7 +8,7 @@
         FontFamily="Segoe UI Variable, Segoe UI" FontSize="14"
         SourceInitialized="OnSourceInitialized" Loaded="OnLoaded" Closing="OnClosing" KeyDown="OnWindowKeyDown">
 
-    <!-- Sisältö ulotetaan otsikkopalkkiin, jotta Mica näkyy myös siellä; järjestelmä piirtää ikkunan napit. -->
+    <!-- The content is extended into the title bar, so that Mica shows there too; the system draws the window buttons. -->
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="48" GlassFrameThickness="-1" ResizeBorderThickness="6" UseAeroCaptionButtons="True" />
     </WindowChrome.WindowChrome>
@@ -29,13 +29,13 @@
     </Window.Resources>
 
     <DockPanel>
-        <!-- Otsikkopalkki: kuvake ja nimi kuten Windows 11 -sovelluksissa. -->
+        <!-- Title bar: icon and name as in Windows 11 applications. -->
         <Grid DockPanel.Dock="Top" Height="48">
             <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
                 <Image Source="Assets/kaikukirjuri.ico" Width="16" Height="16" VerticalAlignment="Center" />
                 <TextBlock Text="Kaikukirjuri" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
             </StackPanel>
-            <!-- Oikea marginaali jättää tilan järjestelmän piirtämille ikkunan napeille. -->
+            <!-- The right margin leaves room for the window buttons drawn by the system. -->
             <Button x:Name="ViewModeButton" Click="OnViewModeClick" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,148,0"
                     WindowChrome.IsHitTestVisibleInChrome="True">
                 <StackPanel Orientation="Horizontal">
@@ -45,7 +45,7 @@
             </Button>
         </Grid>
 
-        <!-- Litterointikenttä täyttää vapaan tilan kiinteänä ja vierii sisäisesti; Asetusten avaaminen kaventaa sitä. -->
+        <!-- The transcript box stays in place, fills the free space and scrolls internally; opening the settings makes it lower. -->
             <Grid Margin="24,8,24,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -54,7 +54,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Yksinkertainen näkymä. Laitevalinnat ja tasopalkit peilaavat koko näkymän ohjaimia, joten valinta tallentuu ja lukittuu nauhoituksen ajaksi samoin. -->
+                <!-- Simple view. The device choices and level bars mirror the controls of the full view, so the choice is saved and is locked during recording in the same way. -->
                 <Border Grid.Row="0" x:Name="SimpleCard" Style="{StaticResource Card}">
                     <StackPanel>
                     <Grid Margin="0,0,0,16">
@@ -102,7 +102,7 @@
                         </StackPanel>
                     </Grid>
                     <WrapPanel VerticalAlignment="Center">
-                        <!-- Paneelin IsEnabled seuraa Nauhoita-nappia, joten napit ovat pois käytöstä myös mallien latauksen ajan. -->
+                        <!-- The panel's IsEnabled follows the record button, so the buttons are also off while a recording is being saved. -->
                         <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=RecordButton}">
                             <Button x:Name="SimpleStartButton" Click="OnSimpleStartClick" MinWidth="180" Height="44" Margin="0,0,8,0"
                                     Style="{DynamicResource AccentButtonStyle}" AutomationProperties.Name="Aloita nauhoitus"
@@ -150,7 +150,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Palaverin tiedot: vapaaehtoiset, säilyvät seuraavaan nauhoitukseen ja koskevat myös Litteroi tiedosto… -toimintoa. -->
+                        <!-- Meeting details: optional, kept for the next recording and they also apply to the "Litteroi tiedosto…" action. -->
                         <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,16,0,0">
                             <TextBlock Text="Otsikko" Style="{StaticResource Caption}" />
                             <Label Style="{StaticResource InfoIcon}"
@@ -198,7 +198,7 @@
                             <TextBlock x:Name="SpeakerCountCaption" Style="{StaticResource Caption}" />
                             <Label x:Name="SpeakerCountInfo" Style="{StaticResource InfoIcon}" />
                         </StackPanel>
-                        <!-- TextWrapping piilottaa Fluent-teeman tyhjennysnapin, joka peittäisi kapean kentän; luku mahtuu silti riville. -->
+                        <!-- TextWrapping hides the Fluent theme's clear button, which would cover a narrow field; the number still fits on the line. -->
                         <TextBox Grid.Row="1" Grid.Column="4" x:Name="SpeakerCountBox" Width="72" HorizontalAlignment="Left" VerticalAlignment="Center" MaxLength="2" TextWrapping="Wrap"
                                  LostFocus="OnSpeakerCountChanged" />
 
@@ -229,24 +229,32 @@
                 </Border>
 
                 <StackPanel Grid.Row="1" Margin="4,0,0,12">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse x:Name="RecordingDot" Width="10" Height="10" Fill="#E81123" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center" />
-                    <TextBlock x:Name="StatusText" Text="Valmis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <WrapPanel>
+                    <DockPanel>
+                        <Ellipse x:Name="RecordingDot" Width="10" Height="10" Fill="#E81123" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center" />
+                        <TextBlock x:Name="StatusText" Text="Valmis" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    </DockPanel>
                     <Button x:Name="RetryDownloadButton" Content="Lataa mallit uudelleen" Click="OnRetryDownloadClick" Margin="16,0,0,0" Visibility="Collapsed" />
                     <StackPanel x:Name="ModelUpdatePanel" Orientation="Horizontal" Margin="16,0,0,0" Visibility="Collapsed">
                         <TextBlock x:Name="ModelUpdateText" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                         <Button x:Name="ModelUpdateButton" Content="Päivitä malli" Click="OnUpdateModelsClick" Margin="8,0,0,0" />
                     </StackPanel>
                     <Button x:Name="CancelButton" Content="Peruuta litterointi" Click="OnCancelClick" Margin="16,0,0,0" Visibility="Collapsed" />
-                </StackPanel>
-                <!-- Mikrofoniohje: näkyy, kun nauhoitus ei käynnisty, mikrofoniraita katkeaa tai mikrofoni on mykkä. -->
+                </WrapPanel>
+                <DockPanel x:Name="ModelRemovalPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                    <Button DockPanel.Dock="Right" Content="Säilytä" Click="OnKeepModelClick" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Tätä tiedostoa ei ehdoteta enää poistettavaksi." />
+                    <Button DockPanel.Dock="Right" Content="Poista" Click="OnRemoveModelClick" Margin="16,0,0,0" VerticalAlignment="Top" ToolTip="Siirtää tiedoston roskakoriin." />
+                    <TextBlock Text="{Binding StringFormat='Vanha malli ei ole enää käytössä tässä sovelluksessa: {0}'}" ToolTip="{Binding Path=Path}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+                <!-- Microphone help: shown when the recording does not start, the microphone track breaks off or the microphone is silent. -->
                 <DockPanel x:Name="MicrophoneHelpPanel" Margin="0,8,0,0" Visibility="Collapsed">
                     <Button x:Name="MicrophoneHelpButton" DockPanel.Dock="Right" Click="OnOpenMicrophoneSettingsClick" Margin="16,0,0,0" VerticalAlignment="Top" />
                     <TextBlock x:Name="MicrophoneHelpText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>
                 </StackPanel>
 
-                <!-- Yksinkertaisen näkymän alaosa: ensin ohje, litteroinnin valmistuttua tulos-kortti. Teksti tulee näkyviin Näytä-napista. -->
+                <!-- Lower part of the simple view: first the instructions, after the transcription is done the result card. The text appears from the "Näytä" button. -->
                 <ScrollViewer Grid.Row="2" x:Name="SimpleInfoPanel" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Border x:Name="SimpleResultCard" Style="{StaticResource Card}">
@@ -303,7 +311,7 @@
 
                 <Border Grid.Row="2" x:Name="TranscriptCard" Style="{StaticResource Card}">
                     <DockPanel>
-                        <!-- Puhujien nimeäminen: näkyy, kun litterointi on valmis. Nimet korvataan tekstiin ja tiedostoon. -->
+                        <!-- Naming the speakers: shown when the transcription is done. The names are replaced in the text and the file. -->
                         <WrapPanel DockPanel.Dock="Top" x:Name="SpeakerPanel" Visibility="Collapsed" Margin="0,0,0,8">
                             <TextBlock Text="Puhujat:" VerticalAlignment="Center" Margin="0,0,8,4" Style="{StaticResource Caption}" />
                             <ItemsControl x:Name="SpeakerList">
@@ -324,7 +332,7 @@
                             <Button Content="Nimeä puhujat" Click="OnRenameSpeakersClick" Margin="4,0,0,4"
                                     ToolTip="Korvaa puhujien nimet tekstissä ja tallentaa tekstitiedoston. Jos nimeät kaksi puhujaa samaksi, he yhdistyvät yhdeksi puhujaksi." />
                         </WrapPanel>
-                        <!-- Rivi rivittyy, kun nappeja ei mahdu: Pysäytä toisto -nappi ei jää ikkunan reunan taakse. -->
+                        <!-- The row wraps when the buttons do not fit: the "Pysäytä toisto" button does not end up behind the window edge. -->
                         <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
                             <Button Click="OnCopyClick" Margin="0,8,8,0">
                                 <StackPanel Orientation="Horizontal">
@@ -350,7 +358,7 @@
                                     <TextBlock Text="Erottele puhujat uudelleen…" />
                                 </StackPanel>
                             </Button>
-                            <!-- Punainen, jotta käynnissä olevan toiston pysäytys erottuu muista napeista. -->
+                            <!-- Red, so that stopping the running playback stands out from the other buttons. -->
                             <Button x:Name="StopPlaybackButton" Click="OnStopPlaybackClick" Margin="0,8,8,0" Visibility="Collapsed" ToolTip="Pysäyttää äänitteen toiston (Esc)"
                                     Style="{DynamicResource AccentButtonStyle}" AutomationProperties.Name="Pysäytä toisto">
                                 <Button.Resources>
@@ -369,7 +377,7 @@
                             <Label x:Name="TranscriptHelp" Style="{StaticResource InfoIcon}" Margin="0,8,0,0" VerticalAlignment="Center"
                                    ToolTip="Kaksoisnapsauta tekstin riviä tai paina rivillä Enter, niin kohta soi äänitteestä. Esc tai Pysäytä toisto lopettaa. Alleviivatut, korostetut sanat Whisper tunnisti epävarmasti: tarkista ne kuuntelemalla. Alleviivattu, korostettu puhujan nimi tarkoittaa, että puhujantunnistus ei ollut varma puhujasta. Napsauta riviä hiiren oikealla painikkeella ja valitse Siirrä puhujalle…, jos rivin puhuja on väärä; jos valitset ensin vain osan rivin tekstistä, vain se osa siirtyy. Jos nimeät kaksi puhujaa samaksi, he yhdistyvät yhdeksi puhujaksi. Merkinnät eivät tallennu tekstitiedostoon eivätkä kopioidu leikepöydälle." />
                         </WrapPanel>
-                        <!-- Kaksoisnapsautus tai Enter rivillä soittaa kohdan äänitteestä; epävarmat sanat alleviivataan ja korostetaan. -->
+                        <!-- Double-click or Enter on a line plays that spot of the recording; uncertain words are underlined and highlighted. -->
                         <RichTextBox x:Name="TranscriptBox" IsReadOnly="True" IsReadOnlyCaretVisible="True" VerticalScrollBarVisibility="Auto"
                                      AutomationProperties.Name="Litterointi"
                                      MouseDoubleClick="OnTranscriptDoubleClick" PreviewKeyDown="OnTranscriptKeyDown"
@@ -387,7 +395,7 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Ajastus: tyhjä alkuaika aloittaa heti, tyhjä loppuaika jättää nauhoituksen käsin pysäytettäväksi. -->
+                <!-- Scheduling: an empty start time starts at once, an empty end time leaves the recording to be stopped by hand. -->
                 <Popup x:Name="SchedulePopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True">
                     <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,4,0,0">
@@ -425,12 +433,13 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,8">
                             <TextBlock Text="Tallennuskansio" VerticalAlignment="Center" />
                             <Label Style="{StaticResource InfoIcon}" Margin="4,0,0,0"
-                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat, esim. C:\Users\nimi\Kaikukirjuri. Whisperin raakatulos tallentuu erikseen välimuistiin (%LOCALAPPDATA%\Kaikukirjuri\cache) vain siksi ajaksi, kun litterointi on auki sovelluksessa; se poistuu, kun sovellus suljetaan tai uusi litterointi korvaa nykyisen. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite tallennetaan oletuskansioon." />
+                                   ToolTip="Kansio, johon äänite (… nauhoitus.wav) ja teksti (… litterointi.txt) tallentuvat, esim. C:\Users\nimi\Kaikukirjuri. Whisperin raakatulos tallentuu erikseen välimuistiin (%LOCALAPPDATA%\Kaikukirjuri\cache) vain siksi ajaksi, kun litterointi on auki sovelluksessa; se poistuu, kun sovellus suljetaan tai uusi litterointi korvaa nykyisen. Kansion voi vaihtaa Selaa…-napilla. Jos kansio ei ole käytettävissä, äänite ja teksti tallennetaan oletuskansioon." />
                         </StackPanel>
                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="OutputFolderBox" IsReadOnly="True" Margin="0,0,8,8" AutomationProperties.Name="Tallennuskansio" />
                         <Button Grid.Row="0" Grid.Column="2" Content="Selaa…" Click="OnBrowseFolderClick" Margin="0,0,0,8" />
@@ -447,12 +456,31 @@
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Mallikansio" VerticalAlignment="Center" Margin="0,0,16,8" />
                         <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="ModelFolderBox" IsReadOnly="True" Margin="0,0,0,8" AutomationProperties.Name="Mallikansio" />
 
-                        <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="UnusedModelsLabel" Text="Käyttämättömät mallit" Margin="0,4,16,8" Visibility="Collapsed" />
+                        <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="UnusedModelsList" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="Käyttämättömät mallit">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Poista" Click="OnRemoveModelClick" Margin="8,0,0,0" ToolTip="Siirtää tiedoston roskakoriin." />
+                                        <Button x:Name="RestoreButton" DockPanel.Dock="Right" Content="Palaa tähän" Click="OnRestoreModelClick" Margin="8,0,0,0"
+                                                ToolTip="Ottaa päivitystä edeltäneen version takaisin käyttöön. Nykyinen versio jää talteen." />
+                                        <TextBlock Text="{Binding}" ToolTip="{Binding Path=Path}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding CanRestore}" Value="False">
+                                            <Setter TargetName="RestoreButton" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Sanasto ja nimet" VerticalAlignment="Center" />
                             <Label Style="{StaticResource InfoIcon}" Margin="4,0,0,0"
                                    ToolTip="Pilkuilla erotellut nimet ja termit, jotka Whisper muuten kirjoittaisi väärin, esim. Finn-ID, WMS, Matti Meikäläinen. Säilyy kaikissa palavereissa. Osallistujat ja sanasto yhteensä enintään 300 merkkiä; pitkän sanaston loppu jää pois." />
                         </StackPanel>
-                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="VocabularyBox" AutomationProperties.Name="Sanasto ja nimet"
+                        <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" x:Name="VocabularyBox" AutomationProperties.Name="Sanasto ja nimet"
                                  LostFocus="OnVocabularyChanged" />
                     </Grid>
                 </Expander>

@@ -5,9 +5,9 @@ using Whisper.net.LibraryLoader;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Litteroi yhden 16 kHz:n monokanavan suomeksi Whisperillä. Hiljaisuus suodatetaan ensin pois
-/// Silero VAD:lla, jotta Whisper ei keksi tekstiä tyhjään kohtaan tai jää toistamaan samaa lausetta.
-/// Näytönohjain (Vulkan) on ensisijainen, prosessori varalla.
+/// Transcribes one 16 kHz mono channel in Finnish with Whisper. Silence is first filtered out
+/// with Silero VAD, so that Whisper does not invent text in an empty spot or get stuck repeating the same sentence.
+/// The graphics card (Vulkan) is primary, the processor is the fallback.
 /// </summary>
 /// <example>
 /// <code>
@@ -17,14 +17,12 @@ namespace Kaikukirjuri.Transcription;
 /// </example>
 public sealed class Transcriber : IDisposable
 {
-    /// <param name="vocabulary">Nimet ja termit Whisperille vihjeeksi; tyhjä = ei vihjettä.</param>
+    /// <param name="vocabulary">Names and terms as a prompt for Whisper; empty = no prompt.</param>
     /// <param name="wordTimings">Ask Whisper for token timestamps and give every utterance timed words; false = segment timings only.</param>
-    /// <param name="dtw">Use DTW timestamps for the word timings when the model has a matching alignment-heads preset;
-    /// false = plain token timestamps. Ignored when <paramref name="wordTimings"/> is false.</param>
-    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null, bool wordTimings = true, bool dtw = true)
+    public Transcriber(string whisperModelPath, string vadModelPath, string? vocabulary = null, bool wordTimings = true)
     {
         RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
-        var heads = wordTimings && dtw ? DtwPresetFor(whisperModelPath) : WhisperAlignmentHeadsPreset.None;
+        var heads = wordTimings ? DtwPresetFor(whisperModelPath) : WhisperAlignmentHeadsPreset.None;
         whisperFactory = WhisperFactory.FromPath(whisperModelPath, new WhisperFactoryOptions
         {
             UseFlashAttention = false,
@@ -50,12 +48,13 @@ public sealed class Transcriber : IDisposable
     internal static WhisperAlignmentHeadsPreset DtwPresetFor(string whisperModelPath) =>
         DtwPresets.GetValueOrDefault(Path.GetFileName(whisperModelPath), WhisperAlignmentHeadsPreset.None);
 
-    /// <summary>Ladatun ajoympäristön nimi ("Vulkan" tai "Cpu"); tyhjä ennen ensimmäistä mallin latausta.</summary>
+    /// <summary>Name of the loaded runtime ("Vulkan" or "Cpu"); empty before the first model load.</summary>
     public static string LoadedRuntime => RuntimeOptions.LoadedLibrary?.ToString() ?? "";
 
     /// <summary>
-    /// Palauttaa puheenvuorot koko kanavan aikajanalla annetulla puhujanimellä. Tilaviestit muotoa "Litteroidaan Minä: 3/12".
-    /// Epävarmat sanat on merkitty tekstiin <see cref="UncertainWords"/>-merkeillä.
+    /// Returns the utterances on the timeline of the whole channel with the given speaker name. Status messages have the form
+    /// "Litteroidaan Minä: 00:03:12", where the time is the duration of the speech processed so far.
+    /// Uncertain words are marked in the text with the <see cref="UncertainWords"/> marks.
     /// </summary>
     public async Task<List<Utterance>> TranscribeAsync(float[] samples16k, string speaker, IProgress<string>? status, CancellationToken ct)
     {
@@ -65,8 +64,8 @@ public sealed class Transcriber : IDisposable
     }
 
     /// <summary>
-    /// Litteroi valmiiksi tunnistetut puhejaksot. <paramref name="speechProcessed"/> saa jokaisen Whisper-pätkän
-    /// jälkeen tähän mennessä käsitellyn puheen keston, jotta kutsuja voi laskea edistymisen.
+    /// Transcribes speech spans that have already been detected. <paramref name="speechProcessed"/> gets, after each Whisper segment,
+    /// the duration of the speech processed so far, so that the caller can calculate the progress.
     /// </summary>
     public async Task<List<Utterance>> TranscribeAsync(float[] samples16k, IReadOnlyList<(TimeSpan Start, TimeSpan End)> speechSpans, string speaker, Action<TimeSpan>? speechProcessed, CancellationToken ct)
     {
@@ -80,27 +79,121 @@ public sealed class Transcriber : IDisposable
         await using var processor = builder.Build();
         var utterances = new List<Utterance>();
         var done = TimeSpan.Zero;
-        foreach (var (spanStart, spanEnd) in speechSpans)
+        // Without DTW the word times are too inexact for telling which span a word belongs to, so every span is a call of its own.
+        var groups = dtwActive ? PackSpans(speechSpans) : [.. speechSpans.Select(span => new List<(TimeSpan Start, TimeSpan End)> { span })];
+        foreach (var group in groups)
         {
-            foreach (var (start, end) in WhisperWindows(samples16k, spanStart, spanEnd))
-            {
-                var slice = Slice(samples16k, start, end);
-                var chunk = dtwActive ? PrepareForDtw(slice) : slice;
-                if (chunk is null)
-                    continue;
-                await foreach (var segment in processor.ProcessAsync(chunk, ct))
-                {
-                    var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
-                    if (HasLetters(text))
-                        utterances.Add(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)));
-                    speechProcessed?.Invoke(done + (start - spanStart) + Min(segment.End, end - start));
-                }
-            }
-            done += spanEnd - spanStart;
+            var lines = await TranscribeGroupAsync(processor, samples16k, group, speaker, reached => speechProcessed?.Invoke(done + reached), ct);
+            foreach (var span in SpansToRetry(group, lines))
+                lines.AddRange(await TranscribeGroupAsync(processor, samples16k, [span], speaker, null, ct));
+            utterances.AddRange(lines.OrderBy(line => line.Start));
+            done += SpeechUntil(group, group[^1].End);
             speechProcessed?.Invoke(done);
         }
         return utterances;
     }
+
+    /// <summary>
+    /// Transcribes one group of spans. After each line, <paramref name="speechReached"/> gets how much of the group's
+    /// speech has been handled.
+    /// </summary>
+    private async Task<List<Utterance>> TranscribeGroupAsync(WhisperProcessor processor, float[] samples16k, List<(TimeSpan Start, TimeSpan End)> group, string speaker, Action<TimeSpan>? speechReached, CancellationToken ct)
+    {
+        var lines = new List<Utterance>();
+        foreach (var (start, end) in WhisperWindows(samples16k, group[0].Start, group[^1].End))
+        {
+            var slice = Slice(samples16k, start, end);
+            SilenceGaps(slice, start, group);
+            var chunk = dtwActive ? PrepareForDtw(slice) : slice;
+            if (chunk is null)
+                continue;
+            await foreach (var segment in processor.ProcessAsync(chunk, ct))
+            {
+                var text = UncertainWords.Mark(segment.Text, segment.Tokens.Select(t => (t.Text ?? "", t.Probability))).Trim();
+                if (HasLetters(text))
+                    lines.AddRange(SplitAtGaps(new Utterance(start + segment.Start, start + segment.End, speaker, text, WordsOf(segment, text, start)), group));
+                speechReached?.Invoke(SpeechUntil(group, start + Min(segment.End, end - start)));
+            }
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// The spans of a packed group that got no line. In a call with several spans Whisper sometimes passes over a short one
+    /// or stops before the last ones, and those replies would be missing completely. A span that already had a call of its
+    /// own is not tried again, because the result would be the same.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SpansToRetry([(0 s, 1 s), (5 s, 6 s)], [a line at 0–1 s]) // [(5 s, 6 s)]
+    /// </code>
+    /// </example>
+    internal static List<(TimeSpan Start, TimeSpan End)> SpansToRetry(List<(TimeSpan Start, TimeSpan End)> group, List<Utterance> lines) =>
+        group.Count == 1 ? [] : group.FindAll(span => !lines.Exists(line => line.Start <= span.End && line.End >= span.Start));
+
+    /// <summary>
+    /// Groups neighbouring speech spans that fit together in one <see cref="MaxDtwWindow"/>. A Whisper call costs about
+    /// the same for 2 s and 14 s of audio, because it always processes a full 30 s window, so a meeting with many short
+    /// turns needs far fewer calls this way. A span longer than the window stays alone.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// PackSpans([(0 s, 3 s), (5 s, 9 s), (40 s, 50 s)]) // [(0, 3), (5, 9)] and [(40, 50)]
+    /// </code>
+    /// </example>
+    internal static List<List<(TimeSpan Start, TimeSpan End)>> PackSpans(IReadOnlyList<(TimeSpan Start, TimeSpan End)> spans)
+    {
+        var groups = new List<List<(TimeSpan Start, TimeSpan End)>>();
+        foreach (var span in spans)
+        {
+            if (groups.Count > 0 && span.End - groups[^1][0].Start <= MaxDtwWindow)
+                groups[^1].Add(span);
+            else
+                groups.Add([span]);
+        }
+        return groups;
+    }
+
+    /// <summary>
+    /// Silences the parts of a group's audio that are between its spans, so that the noise and the quiet echo that
+    /// speech detection left out do not reach Whisper. <paramref name="audio"/> begins at <paramref name="start"/> of the track.
+    /// </summary>
+    internal static void SilenceGaps(float[] audio, TimeSpan start, IReadOnlyList<(TimeSpan Start, TimeSpan End)> group)
+    {
+        for (var i = 1; i < group.Count; i++)
+        {
+            var from = (int)((group[i - 1].End - start).TotalSeconds * SampleRate);
+            var to = (int)((group[i].Start - start).TotalSeconds * SampleRate);
+            audio.AsSpan(from..to).Clear();
+        }
+    }
+
+    /// <summary>
+    /// Cuts a line at the gaps between the spans of its group, and keeps the times of each part inside the span its words
+    /// are in. Whisper can continue a line over a gap, and it often starts the line after a gap where the previous one
+    /// ended. The text would then stand many seconds too early, before what the other track says in between. A word that
+    /// starts in a gap belongs to the span after it. A line without word timings stays as it is.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// SplitAtGaps(line, [(0 s, 1 s), (20 s, 22 s)]) // "Joo. Mennään." from 0 s to 21 s becomes "Joo." 0–1 s and "Mennään." 20–21 s
+    /// </code>
+    /// </example>
+    internal static IEnumerable<Utterance> SplitAtGaps(Utterance line, IReadOnlyList<(TimeSpan Start, TimeSpan End)> group)
+    {
+        if (line.Words is null)
+            return [line];
+        return line.Words.GroupBy(word => group.FirstOrDefault(span => word.Start < span.End, group[^1])).Select(part =>
+        {
+            TimeSpan Inside(TimeSpan time) => Max(part.Key.Start, Min(time, part.Key.End));
+            return new Utterance(Inside(line.Start), Inside(line.End), line.Speaker, string.Join(' ', part.Select(word => word.Text)),
+                [.. part.Select(word => word with { Start = Inside(word.Start), End = Inside(word.End) })]);
+        });
+    }
+
+    /// <summary>How much of the group's speech, gaps left out, comes before the given point of the track.</summary>
+    private static TimeSpan SpeechUntil(List<(TimeSpan Start, TimeSpan End)> group, TimeSpan point) =>
+        group.Aggregate(TimeSpan.Zero, (sum, span) => sum + Max(TimeSpan.Zero, Min(point, span.End) - span.Start));
 
     /// <summary>
     /// The pieces of a speech span to give Whisper one call each. Normally the whole span. With DTW timestamps whisper.cpp
@@ -188,10 +281,10 @@ public sealed class Transcriber : IDisposable
     }
 
     /// <summary>
-    /// Tunnistaa puhejaksot ja yhdistää ne, joiden väli on alle sekunnin, jotta Whisper saa kokonaisia lauseita.
-    /// Jaksoihin lisätään pieni marginaali molempiin päihin. Jaksot, joiden huipputaso jää alle -40 dBFS,
-    /// ohitetaan: ne ovat kuulokkeista mikrofoniin vuotanutta ääntä tai kohinaa, jonka Whisper muuten
-    /// vahvistaisi ja litteroisi sotkuna.
+    /// Detects the speech spans and merges those whose gap is under a second, so that Whisper gets whole sentences.
+    /// A small margin is added to both ends of the spans. Spans whose peak level stays below -40 dBFS
+    /// are skipped: they are sound leaked from the headphones into the microphone, or noise, which Whisper would otherwise
+    /// amplify and transcribe as garble.
     /// </summary>
     public async Task<List<(TimeSpan Start, TimeSpan End)>> DetectSpeechAsync(float[] samples, CancellationToken ct)
     {
@@ -258,7 +351,7 @@ public sealed class Transcriber : IDisposable
     };
     private static readonly TimeSpan Margin = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan MergeGap = TimeSpan.FromSeconds(1);
-    // shortcut: kiinteä -40 dBFS:n portti; jos käyttäjän mikrofonin taso on tätä hiljaisempi, puhe jää pois
-    // (tasopalkki paljastaa sen). Päivitetään kaiutinraitaan suhteutetuksi, jos käsitesteissä puhetta katoaa.
+    // shortcut: a fixed -40 dBFS gate; if the user's microphone level is quieter than this, the speech is left out
+    // (the level bar reveals it). Change to be relative to the speaker track if speech gets lost in manual testing.
     public const float MinSpeechPeak = 0.01f;
 }

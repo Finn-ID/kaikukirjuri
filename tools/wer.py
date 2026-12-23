@@ -1,7 +1,8 @@
-"""Laskee sanavirheprosentin (WER) litteroinnille ihmisen tekemää tekstivastinetta vasten.
+"""Calculates the word error rate (WER) of a transcript against a reference text written by a person.
 
-Käyttö: python wer.py <tekstivastine.txt> <litterointi.txt> [<litterointi2.txt> ...]
-Tekstivastineesta poistetaan puhujarivit ja molemmista välimerkit ja isot kirjaimet.
+Usage: python wer.py <reference.txt> <transcript.txt> [<transcript2.txt> ...]
+The first line and the speaker lines are removed from the reference, the heading, timestamps and speaker names
+from the transcript, and punctuation and capital letters from both.
 """
 import re
 import sys
@@ -9,8 +10,10 @@ import sys
 
 def main():
     reference = normalize(strip_speaker_lines(read(sys.argv[1])))
+    if not reference:
+        sys.exit("The reference has no words after its first line, which is taken as a heading.")
     for path in sys.argv[2:]:
-        hypothesis = normalize(strip_timestamps(read(path)))
+        hypothesis = normalize(speech_of(read(path)))
         errors, counts = word_error_rate(reference, hypothesis)
         print(f"{path}: WER {errors / len(reference) * 100:.1f} % "
               f"(viitteessä {len(reference)} sanaa, tulosteessa {len(hypothesis)}; "
@@ -18,7 +21,7 @@ def main():
 
 
 def read(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -28,8 +31,14 @@ def strip_speaker_lines(text):
     return "\n".join(kept)
 
 
-def strip_timestamps(text):
-    return re.sub(r"^\[\d\d:\d\d - \d\d:\d\d\]\s*", "", text, flags=re.M)
+def speech_of(transcript):
+    """The spoken words of an app transcript, without its heading and the "[hh:mm:ss] Name:" labels.
+
+    A text without such labels is returned as it is.
+    """
+    label = re.compile(r"^\[\d\d:\d\d:\d\d\] [^:\n]+:", flags=re.M)
+    first = label.search(transcript)
+    return label.sub("", transcript[first.start():]) if first else transcript
 
 
 def normalize(text):
@@ -40,7 +49,7 @@ def normalize(text):
 
 
 def word_error_rate(ref, hyp):
-    """Levenshtein-etäisyys sanatasolla, palauttaa virheiden määrän ja erittelyn."""
+    """Levenshtein distance at word level; returns the number of errors and their breakdown."""
     prev = [(j, {"sub": 0, "del": 0, "ins": j}) for j in range(len(hyp) + 1)]
     for i in range(1, len(ref) + 1):
         cur = [(i, {"sub": 0, "del": i, "ins": 0})]

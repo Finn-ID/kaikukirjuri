@@ -76,6 +76,10 @@ public class TranscriptBuilderTests
     }
 
     [Fact]
+    public void RenameSpeakers_refuses_a_name_that_would_break_the_line_format() =>
+        Assert.Throws<ArgumentException>(() => TranscriptBuilder.RenameSpeakers("[00:00:05] Puhuja 1: a", new Dictionary<string, string> { ["Puhuja 1"] = "Matti: CEO" }));
+
+    [Fact]
     public void RenameSpeakers_replaces_labels_at_line_starts_only()
     {
         const string text = "Kaikukirjuri – nauhoitus 20.10.2026 klo 14:30, kesto 4 min\r\n\r\n[00:00:05] Minä: Puhuja 1 sanoi jotain.\r\n[00:00:08] Puhuja 1: Joo.\r\n[00:00:12] Puhuja 12: Ei.\r\n";

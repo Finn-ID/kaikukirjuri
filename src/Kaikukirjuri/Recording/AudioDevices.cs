@@ -3,7 +3,7 @@ using NAudio.CoreAudioApi;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Koneen aktiiviset mikrofonit ja äänilähdöt sekä Teamsin käyttämät viestintäroolin oletuslaitteet.
+/// The computer's active microphones and audio outputs, and the default devices of the communications role, which Teams uses.
 /// </summary>
 public static class AudioDevices
 {

@@ -8,23 +8,22 @@ using NAudio.Wave.SampleProviders;
 namespace Kaikukirjuri.Tests;
 
 /// <summary>
-/// Testiääntä integraatiotesteille: suomenkielinen podcast-jakso (kolme puhujaa) ja hiljaisuutta.
-/// Jakso ladataan kerran %TEMP%\kaikukirjuri-tests-kansioon. Mallit ladataan vain, jos
-/// ympäristömuuttuja KAIKUKIRJURI_DOWNLOAD_MODELS=1 on asetettu.
+/// Test audio for the integration tests: a Finnish podcast episode (three speakers) and silence.
+/// The episode is downloaded once to the %TEMP%\kaikukirjuri-tests folder. The models are downloaded only if
+/// the environment variable KAIKUKIRJURI_DOWNLOAD_MODELS=1 is set.
 /// </summary>
 internal static class TestAudio
 {
     public static float[] PodcastSamples(int seconds)
     {
         var path = Path.Combine(CacheFolder, "metsapalot.mp3");
-        if (!File.Exists(path))
-            Download(PodcastUrl, path);
+        Download(PodcastUrl, path);
         return ReadMono16k(path, seconds);
     }
 
     public static float[] Silence(int seconds) => new float[SampleRate * seconds];
 
-    /// <summary>Kirjoittaa kaksi näytetaulukkoa 16 kHz:n 16-bittiseksi stereo-WAV:ksi (vasen, oikea).</summary>
+    /// <summary>Writes two sample arrays as a 16 kHz 16-bit stereo WAV (left, right).</summary>
     public static void WriteStereo(string path, float[] left, float[] right)
     {
         using var writer = new WaveFileWriter(path, new WaveFormat(SampleRate, 16, 2));
@@ -35,11 +34,11 @@ internal static class TestAudio
         }
     }
 
-    /// <summary>440 Hz:n siniääni annetulla näytetaajuudella.</summary>
+    /// <summary>A 440 Hz sine tone at the given sample rate.</summary>
     public static float[] Tone(int seconds, int sampleRate) =>
         [.. Enumerable.Range(0, sampleRate * seconds).Select(i => 0.3f * MathF.Sin(2 * MathF.PI * 440 * i / sampleRate))];
 
-    /// <summary>Kirjoittaa näytteet 16-bittiseksi mono-WAV:ksi annetulla näytetaajuudella.</summary>
+    /// <summary>Writes the samples as a 16-bit mono WAV at the given sample rate.</summary>
     public static void WriteMono(string path, float[] samples, int sampleRate)
     {
         using var writer = new WaveFileWriter(path, new WaveFormat(sampleRate, 16, 1));
@@ -47,8 +46,8 @@ internal static class TestAudio
     }
 
     /// <summary>
-    /// Kirjoittaa mononäytteet 44,1 kHz:n stereo-MP3:ksi Windowsin omalla kooderilla,
-    /// koska Media Foundationin MP3-kooderi ei hyväksy kaikkia näytetaajuuksia.
+    /// Writes mono samples as a 44.1 kHz stereo MP3 with Windows' own encoder,
+    /// because the Media Foundation MP3 encoder does not accept all sample rates.
     /// </summary>
     public static void WriteMp3(string path, float[] samples, int sampleRate)
     {
@@ -67,20 +66,37 @@ internal static class TestAudio
         ModelStore.EnsureDownloadedAsync(new Progress<(string, double)>(), CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// Downloads the file under a temporary name and renames it when complete, so that test classes and test runs that
+    /// go on at the same time never read a half-written file.
+    /// </summary>
     private static void Download(string url, string path)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        try
+        lock (DownloadLock)
         {
-            using var http = new HttpClient();
-            using var source = http.GetStreamAsync(url).GetAwaiter().GetResult();
-            using var target = File.Create(path);
-            source.CopyTo(target);
-        }
-        catch (Exception e)
-        {
-            File.Delete(path);
-            throw new Xunit.SkipException($"Testiäänitettä ei saatu ladattua: {e.Message}");
+            if (File.Exists(path)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var partial = $"{path}.{Guid.NewGuid():N}.part";
+            try
+            {
+                using (var http = new HttpClient())
+                using (var source = http.GetStreamAsync(url).GetAwaiter().GetResult())
+                using (var target = File.Create(partial))
+                    source.CopyTo(target);
+                File.Move(partial, path);
+            }
+            catch (Exception e) when (!File.Exists(path))
+            {
+                Assert.Skip($"Testiäänitettä ei saatu ladattua: {e.Message}");
+            }
+            catch (IOException)
+            {
+                // Another test run finished the same download first; its file is used.
+            }
+            finally
+            {
+                File.Delete(partial);
+            }
         }
     }
 
@@ -100,6 +116,7 @@ internal static class TestAudio
     }
 
     private const int SampleRate = 16000;
+    private static readonly Lock DownloadLock = new();
     private const string PodcastUrl = "https://media.transistor.fm/a1017be8/6870cf2e.mp3";
     private static readonly string CacheFolder = Path.Combine(Path.GetTempPath(), "kaikukirjuri-tests");
 }

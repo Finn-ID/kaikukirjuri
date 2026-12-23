@@ -3,9 +3,9 @@ using Kaikukirjuri.Transcription;
 namespace Kaikukirjuri;
 
 /// <summary>
-/// Puhujamääräkentän otsikko ja ohje palaveritilan mukaan. Luku on puhujien enimmäismäärä: etäpalaverissa se
-/// rajaa kaiutinraidan puhujantunnistusta eikä käyttäjää lasketa; neuvotteluhuoneessa se rajaa mikrofoniraitaa,
-/// ja käyttäjä lasketaan mukaan. Tyhjä kenttä johdetaan osallistujaluettelosta.
+/// The caption and help of the speaker count field according to the meeting mode. The number is the maximum number of speakers: in a remote meeting it
+/// limits the speaker separation of the speaker track and the user is not counted; in a room meeting it limits the microphone track,
+/// and the user is counted. An empty field is derived from the participant list.
 /// </summary>
 /// <example>
 /// <code>
@@ -14,7 +14,7 @@ namespace Kaikukirjuri;
 /// </example>
 public static class SpeakerCountLabel
 {
-    /// <summary>Palauttaa kentän otsikon ja työkaluvihjeen.</summary>
+    /// <summary>Returns the caption and tooltip of the field.</summary>
     public static (string Caption, string Help) For(MeetingMode mode) => mode switch
     {
         MeetingMode.Room => ("Puhujia huoneessa enintään",

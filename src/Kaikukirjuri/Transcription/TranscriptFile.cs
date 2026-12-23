@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 
 namespace Kaikukirjuri.Transcription;
 
@@ -28,23 +27,29 @@ public static class TranscriptFile
     /// <exception cref="UnauthorizedAccessException">The file is read-only or the folder is protected.</exception>
     public static string? Write(string path, string text, string expected)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var backup = File.Exists(path) && File.ReadAllText(path) != UncertainWords.Clean(expected) ? BackupPath(path) : null;
+        AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom, backup);
+        return backup;
+    }
+
+    /// <summary>
+    /// Tries again to save a view text that could not be saved: over its own file if it has one, and otherwise, or if
+    /// that fails too, as a new file in the folders of a finished transcription.
+    /// </summary>
+    /// <param name="path">The file of the text, or null when it has none.</param>
+    /// <param name="expected">See <see cref="Write"/>.</param>
+    /// <returns>The path of the file that has the text now, or null when it still could not be saved.</returns>
+    internal static string? SaveAgain(string? path, string text, string expected, string audioPath, TranscriptionOptions options)
+    {
         try
         {
-            File.WriteAllText(temporary, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            if (!File.Exists(path))
-            {
-                File.Move(temporary, path);
-                return null;
-            }
-            var backup = File.ReadAllText(path) == UncertainWords.Clean(expected) ? null : BackupPath(path);
-            File.Replace(temporary, path, backup);
-            return backup;
+            if (path is not null) Write(path, text, expected);
         }
-        finally
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            File.Delete(temporary);
+            path = null;
         }
+        return path ?? TranscriptionJob.Write(audioPath, options, text, new Progress<string>(), CancellationToken.None).Path;
     }
 
     /// <summary>

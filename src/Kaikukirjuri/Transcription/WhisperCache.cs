@@ -17,7 +17,7 @@ namespace Kaikukirjuri.Transcription;
 /// </summary>
 /// <example>
 /// <code>
-/// await WhisperCache.SaveAsync(wavPath, MeetingMode.Remote, microphone, speakers, ct);
+/// WhisperCache.Save(wavPath, MeetingMode.Remote, microphone, speakers, ct);
 /// var cached = await WhisperCache.LoadAsync(wavPath, ct); // null when the recording has no cache
 /// </code>
 /// </example>
@@ -51,21 +51,13 @@ public static class WhisperCache
     /// copy of the transcript behind.
     /// </summary>
     /// <param name="mode">The meeting mode of the run; it decides how the microphone track is labeled when the cache is loaded.</param>
-    public static async Task SaveAsync(string audioPath, MeetingMode mode, IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, CancellationToken ct, string? folder = null)
+    public static void Save(string audioPath, MeetingMode mode, IReadOnlyList<Utterance> microphone, IReadOnlyList<Utterance> speakers, CancellationToken ct, string? folder = null)
     {
         var cache = new CacheFile(CurrentVersion, Path.GetFullPath(audioPath), mode, [.. microphone.Select(ToSegment)], [.. speakers.Select(ToSegment)]);
         var path = PathFor(audioPath, folder);
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        try
-        {
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(cache, JsonOptions), ct);
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        ct.ThrowIfCancellationRequested();
+        AtomicFile.Write(path, JsonSerializer.Serialize(cache, JsonOptions));
     }
 
     /// <summary>

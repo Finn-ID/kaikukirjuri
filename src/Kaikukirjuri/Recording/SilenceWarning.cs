@@ -3,9 +3,9 @@ using Kaikukirjuri.Transcription;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// Huomautus mykästä raidasta nauhoituksen aikana: mikrofonista, jos puhetasoista signaalia ei ole tullut
-/// 30 sekunnin nauhoituksen aikana, ja etäpalaverissa kaiuttimista 60 sekunnin jälkeen. Neuvotteluhuoneessa
-/// kaiuttimet voivat olla aiheesta hiljaa, joten niistä ei varoiteta. Aika lasketaan ilman taukoja.
+/// A warning about a silent track during a recording: about the microphone if no signal at speech level has arrived
+/// within 30 seconds of recording, and in a remote meeting about the speakers after 60 seconds. In a room meeting
+/// the speakers may be silent for good reason, so no warning is given about them. The time is counted without pauses.
 /// </summary>
 /// <example>
 /// <code>
@@ -15,7 +15,7 @@ namespace Kaikukirjuri.Recording;
 /// </example>
 public static class SilenceWarning
 {
-    /// <summary>Palauttaa huomautuksen tilariville tai null, kun kaikki on kunnossa.</summary>
+    /// <summary>Returns the warning for the status line, or null when everything is fine.</summary>
     public static string? For(TimeSpan recorded, bool microphoneHeard, bool speakersHeard, MeetingMode mode)
     {
         var warnings = new List<string>();

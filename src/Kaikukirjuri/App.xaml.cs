@@ -6,10 +6,10 @@ using Kaikukirjuri.Transcription;
 namespace Kaikukirjuri;
 
 /// <summary>
-/// Sovelluksen käynnistys; Fluent-teema asetetaan App.xaml:ssa (ThemeMode="System").
-/// Käsittelemätön poikkeus käyttöliittymäsäikeellä näytetään käyttäjälle eikä kaada sovellusta,
-/// jotta käynnissä oleva nauhoitus tai jonossa oleva litterointi ei katoa.
-/// Käynnistyksessä taustalla poistetaan kaatumisen jälkeen jääneet Whisper-välimuistit, ellei toinen Kaikukirjuri-instanssi ole käynnissä.
+/// Application startup; the Fluent theme is set in App.xaml (ThemeMode="System").
+/// An unhandled exception on the UI thread is shown to the user and does not crash the application,
+/// so that a running recording or a queued transcription is not lost.
+/// At startup the Whisper caches left behind after a crash are deleted in the background, unless another Kaikukirjuri instance is running.
 /// </summary>
 public partial class App : Application
 {
@@ -38,7 +38,7 @@ public partial class App : Application
     });
 
     /// <summary>Whether another Kaikukirjuri process (not this one) is running.</summary>
-    private static bool AnotherInstanceIsRunning()
+    internal static bool AnotherInstanceIsRunning()
     {
         var others = Process.GetProcessesByName("Kaikukirjuri").Where(process => process.Id != Environment.ProcessId).ToList();
         others.ForEach(process => process.Dispose());

@@ -6,13 +6,13 @@ using NAudio.Wave.SampleProviders;
 namespace Kaikukirjuri.Transcription;
 
 /// <summary>
-/// Litteroi nauhoitetun stereo-WAV:n (vasen = mikrofoni, oikea = kaiuttimet) tekstitiedostoksi tallennuskansioon.
-/// Vaiheet: puheen tunnistus, mikrofoni ja kaiuttimet (edistyminen prosentteina), puhujat, yhdistäminen
-/// (keksittyjen fraasien ja toistosilmukoiden poisto), tallennus. Ajot jonotetaan, jotta näytönohjaimella
-/// on kerrallaan yksi Whisper-ajo. Ulkoinen äänitiedosto (esim. MP3) litteroidaan kokonaan kaiutinraitana.
-/// Neuvotteluhuonetilassa myös mikrofoniraidan puhujat erotellaan.
-/// Tekstitiedoston nimi johdetaan äänitteen nimestä ("… nauhoitus (2).wav" → "… litterointi (2).txt",
-/// "palaveri.mp3" → "palaveri litterointi.txt"), jotta äänite ja teksti kuuluvat yhteen.
+/// Transcribes a recorded stereo WAV (left = microphone, right = speakers) into a text file in the output folder.
+/// Stages: speech detection, transcribing the microphone and speaker tracks (progress in percent), speaker separation, merging
+/// (removal of hallucinated phrases and repetition loops), saving. Runs are queued, so that the graphics card
+/// has only one Whisper run at a time. An external audio file (e.g. MP3) is transcribed whole as the speaker track.
+/// In room meeting mode the speakers of the microphone track are separated too.
+/// The text file name is derived from the recording name ("… nauhoitus (2).wav" → "… litterointi (2).txt",
+/// "palaveri.mp3" → "palaveri litterointi.txt"), so that the recording and the text belong together.
 /// </summary>
 /// <example>
 /// <code>
@@ -21,30 +21,40 @@ namespace Kaikukirjuri.Transcription;
 /// </example>
 public static class TranscriptionJob
 {
-    /// <param name="fraction">Whisper-vaiheen edistyminen 0–1 (esim. tehtäväpalkin edistymispalkkiin); valinnainen.</param>
-    /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
+    /// <param name="fraction">Progress of the Whisper stage 0–1 (e.g. for the taskbar progress bar); optional.</param>
+    /// <param name="warnings">Problems that do not fail the run (the Whisper cache could not be saved, the speakers could not be separated, the text could not be saved in the output folder), each reported once; the caller keeps them visible after the status messages have moved on. Null reports them through <paramref name="status"/>.</param>
+    /// <param name="modelUpdate">An update that is replacing model files; no model is read before it has ended, whether it succeeded or failed. Null when there is none.</param>
     /// <returns>
-    /// Teksti näkymää varten, jossa epävarmat sanat ja epävarmat puhujarivit on merkitty
-    /// <see cref="UncertainWords"/>- ja <see cref="UncertainSpeakers"/>-merkeillä, ja
-    /// tallennetun tiedoston polku; tiedostossa on sama teksti ilman merkkejä.
+    /// The text for the view, with uncertain words and uncertain speaker lines marked with the
+    /// <see cref="UncertainWords"/> and <see cref="UncertainSpeakers"/> marks, and the path of the
+    /// saved file, or null when the text could not be saved; the file has the same text without the marks.
     /// </returns>
-    public static async Task<(string Text, string Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null)
+    public static async Task<(string Text, string? Path)> RunAsync(string wavPath, DateTime startedAt, TranscriptionOptions options, IProgress<string> status, CancellationToken ct, IProgress<double>? fraction = null, IProgress<string>? warnings = null, Task? modelUpdate = null)
     {
         warnings ??= status;
         if (Queue.CurrentCount == 0)
             status.Report("Odottaa vuoroaan: edellinen litterointi on kesken");
         await Queue.WaitAsync(ct);
+        using var stopDiarization = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = Task.CompletedTask;
         try
         {
+            if (modelUpdate is { IsCompleted: false })
+            {
+                status.Report("Litterointi odottaa mallin päivitystä ja alkaa itsestään sen jälkeen");
+                await modelUpdate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                ct.ThrowIfCancellationRequested();
+            }
             var (microphone, speakers) = ReadAudio(wavPath);
             var duration = TimeSpan.FromSeconds((double)speakers.Length / SampleRate);
             if (duration < MinimumDuration)
-                return await WriteAsync(wavPath, options.OutputFolder, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, ct);
+                return Write(wavPath, options, TranscriptBuilder.Format([], startedAt, duration, options.Title, options.Participants) + TooShortNote, warnings, ct);
 
             var room = options.Mode == MeetingMode.Room && microphone.Length > 0;
-            // Puhujantunnistus kuormittaa prosessoria ja Whisper näytönohjainta, joten ne ajetaan rinnakkain.
-            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, warnings, ct);
-            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), ct);
+            // Speaker separation loads the processor and Whisper the graphics card, so they are run in parallel.
+            Func<float[], int?, List<SpeakerSpan>> diarizeTolerantly = (samples, maxSpeakers) => DiarizeOrEmpty(samples, maxSpeakers, warnings, stopDiarization.Token);
+            var diarization = Task.Run(() => DiarizeTracks(microphone, speakers, room, MaxSpeakers(options, microphone.Length > 0), diarizeTolerantly), stopDiarization.Token);
+            pending = diarization;
 
             using var transcriber = new Transcriber(options.WhisperModelPath ?? ModelStore.WhisperPath, ModelStore.VadPath, Prompt(options.Participants, options.Vocabulary));
             status.Report("Litteroi… etsitään puhetta");
@@ -54,24 +64,37 @@ public static class TranscriptionJob
             var micDuration = SpeechDuration(micSpeech);
             var mine = await transcriber.TranscribeAsync(microphone, micSpeech, TranscriptBuilder.MicrophoneLabel(options.Mode), report, ct);
             var theirs = await transcriber.TranscribeAsync(speakers, speakerSpeech, TranscriptBuilder.Others, done => report(micDuration + done), ct);
-            await SaveCacheAsync(wavPath, options.Mode, mine, theirs, warnings, ct);
+            SaveCache(wavPath, options.Mode, mine, theirs, warnings, ct);
 
             if (!diarization.IsCompleted)
                 status.Report("Litteroi… puhe on tekstinä, erotellaan vielä puhujia");
-            var (micSpans, speakerSpans) = await diarization;
+            var (micSpans, speakerSpans) = await diarization.WaitAsync(ct);
 
             status.Report("Litteroi… yhdistetään");
             var merged = LabelAndMerge(mine, theirs, micSpans, speakerSpans, room);
             var text = TranscriptBuilder.Format(merged, startedAt, duration, options.Title, options.Participants);
 
             status.Report("Litteroi… tallennetaan");
-            return await WriteAsync(wavPath, options.OutputFolder, text, ct);
+            return Write(wavPath, options, text, warnings, ct);
         }
         finally
         {
-            Queue.Release();
+            stopDiarization.Cancel();
+            ReleaseAfter(pending, Queue);
         }
     }
+
+    /// <summary>
+    /// Lets the next transcription start once the speaker separation has really stopped. Sherpa's native call cannot be
+    /// interrupted, so after a cancelled or failed transcription it can still use the processor for a while.
+    /// The user does not wait for it, only the next transcription does.
+    /// </summary>
+    internal static void ReleaseAfter(Task diarization, SemaphoreSlim queue) =>
+        diarization.ContinueWith(finished =>
+        {
+            _ = finished.Exception;
+            queue.Release();
+        }, TaskScheduler.Default);
 
     /// <summary>
     /// Separates the speakers of a finished transcription again without transcribing: the recording is diarized again
@@ -103,7 +126,8 @@ public static class TranscriptionJob
 
         status.Report("Erotellaan puhujia uudelleen… tallennetaan");
         var text = RebuildTranscript(previousText, cached, micSpans, speakerSpans, room, microphoneName);
-        await ReplaceTextAsync(transcriptPath, text, ct);
+        ct.ThrowIfCancellationRequested();
+        AtomicFile.Write(transcriptPath, UncertainWords.Clean(text), AtomicFile.Utf8WithBom, TranscriptFile.BackupPath(transcriptPath));
         return text;
     }
 
@@ -144,11 +168,11 @@ public static class TranscriptionJob
     /// <summary>
     /// Saves the Whisper output next to the recording; a failure is reported as a warning but does not fail the transcription.
     /// </summary>
-    private static async Task SaveCacheAsync(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> warnings, CancellationToken ct)
+    private static void SaveCache(string wavPath, MeetingMode mode, IReadOnlyList<Utterance> mine, IReadOnlyList<Utterance> theirs, IProgress<string> warnings, CancellationToken ct)
     {
         try
         {
-            await WhisperCache.SaveAsync(wavPath, mode, mine, theirs, ct);
+            WhisperCache.Save(wavPath, mode, mine, theirs, ct);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -157,9 +181,9 @@ public static class TranscriptionJob
     }
 
     /// <summary>
-    /// Whisperin vihje: ensin osallistujat, sitten sanasto, pilkuilla eroteltuina; molempien puuttuessa null.
-    /// Liian pitkästä vihjeestä whisper.cpp pitää vain lopun, joten vihje katkaistaan itse kokonaisiin termeihin
-    /// niin, että osallistujat ja sanaston alku säilyvät.
+    /// The prompt for Whisper: first the participants, then the vocabulary, separated by commas; null when both are missing.
+    /// Of a prompt that is too long, whisper.cpp keeps only the end, so the prompt is cut here after a whole term,
+    /// so that the participants and the start of the vocabulary are kept.
     /// </summary>
     /// <example>
     /// <code>
@@ -185,7 +209,7 @@ public static class TranscriptionJob
     private static TimeSpan SpeechDuration(IEnumerable<(TimeSpan Start, TimeSpan End)> spans) =>
         spans.Aggregate(TimeSpan.Zero, (sum, s) => sum + (s.End - s.Start));
 
-    /// <summary>Palauttaa funktion, joka muuntaa käsitellyn puheen keston prosentiksi ja aika-arvioksi tilariville.</summary>
+    /// <summary>Returns a function that turns the duration of the processed speech into a percentage and a time estimate for the status line.</summary>
     private static Action<TimeSpan> ProgressReporter(TimeSpan totalSpeech, IProgress<string> status, IProgress<double>? fraction)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -196,43 +220,39 @@ public static class TranscriptionJob
         };
     }
 
-    private static async Task<(string Text, string Path)> WriteAsync(string wavPath, string outputFolder, string text, CancellationToken ct)
-    {
-        Directory.CreateDirectory(outputFolder);
-        var path = OutputFiles.NextFreePath(outputFolder, TextFileName(wavPath));
-        await WriteTextAsync(path, text, ct);
-        return (text, path);
-    }
-
-    /// <summary>Writes the transcript to the file as UTF-8 with a byte order mark and without the uncertain-word marks, replacing an existing file.</summary>
-    private static Task WriteTextAsync(string path, string text, CancellationToken ct) =>
-        File.WriteAllTextAsync(path, UncertainWords.Clean(text), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
-
     /// <summary>
-    /// Replaces the transcript file in one step: the new text is written to a temporary file first, then swapped in, and
-    /// the old file stays next to it as "… litterointi (ennen erottelua).txt" (or "(2)" and so on, so an earlier
-    /// backup is never overwritten). A cancelled or failed write leaves the old file untouched. A transcript file that
-    /// has been deleted is simply written again.
+    /// Saves the text in the output folder, or in the fallback folder when that fails. If neither works, the path is null
+    /// and the text is still returned, because making it again can take long. Both cases are reported as a warning.
     /// </summary>
-    private static async Task ReplaceTextAsync(string path, string text, CancellationToken ct)
+    internal static (string Text, string? Path) Write(string wavPath, TranscriptionOptions options, string text, IProgress<string> warnings, CancellationToken ct)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
+        string? problem = null;
+        foreach (var folder in new[] { options.OutputFolder, options.FallbackFolder }.OfType<string>().Distinct())
         {
-            await WriteTextAsync(temporary, text, ct);
-            if (File.Exists(path))
-                File.Replace(temporary, path, TranscriptFile.BackupPath(path));
-            else
-                File.Move(temporary, path);
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var path = NewTextPath(folder, wavPath);
+                ct.ThrowIfCancellationRequested();
+                AtomicFile.Write(path, UncertainWords.Clean(text), AtomicFile.Utf8WithBom);
+                if (problem is not null)
+                    warnings.Report($"Tallennuskansioon ei voitu tallentaa, teksti tallennettiin kansioon {folder}");
+                return (text, path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problem = e.Message;
+            }
         }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        warnings.Report($"Tekstiä ei ole tallennettu ({problem}). Kopioi se heti talteen napista Kopioi leikepöydälle");
+        return (text, null);
     }
 
-    /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; muu nimi saa päätteen " litterointi".</summary>
-    /// <remarks>Vain viimeinen " nauhoitus" vaihdetaan, jotta sama sana otsikossa säilyy.</remarks>
+    /// <summary>A path in the folder for the text of the recording that no file has yet.</summary>
+    internal static string NewTextPath(string folder, string wavPath) => OutputFiles.NextFreePath(folder, TextFileName(wavPath));
+
+    /// <summary>"2026-10-20 14-30 nauhoitus (2).wav" → "2026-10-20 14-30 litterointi (2).txt"; any other name gets the ending " litterointi".</summary>
+    /// <remarks>Only the last " nauhoitus" is replaced, so that the same word in the title is kept.</remarks>
     private static string TextFileName(string wavPath)
     {
         var stem = Path.GetFileNameWithoutExtension(wavPath);
@@ -262,10 +282,10 @@ public static class TranscriptionJob
     }
 
     /// <summary>
-    /// Erottelee puhujat peräkkäin prosessorilla: neuvotteluhuoneessa ensin mikrofoniraita, sitten kaiutinraita.
-    /// Puhujamäärän yläraja koskee neuvotteluhuoneessa mikrofoniraitaa (käyttäjä mukaan lukien) ja muuten kaiutinraitaa
-    /// (käyttäjää ei lasketa); toinen tunnistetaan automaattisesti. <paramref name="diarize"/> erottelee yhden raidan
-    /// annetulla puhujarajalla.
+    /// Separates the speakers one track after the other on the processor: in a room meeting first the microphone track, then the speaker track.
+    /// The speaker limit applies to the microphone track in a room meeting (the user included) and otherwise to the speaker track
+    /// (the user is not counted); the other track is detected automatically. <paramref name="diarize"/> separates one track
+    /// with the given speaker limit.
     /// </summary>
     private static (List<SpeakerSpan> Microphone, List<SpeakerSpan> Speakers) DiarizeTracks(float[] microphone, float[] speakers, bool room, int? maxSpeakers, Func<float[], int?, List<SpeakerSpan>> diarize) =>
         room
@@ -297,9 +317,9 @@ public static class TranscriptionJob
     }
 
     /// <summary>
-    /// Lukee äänitteen mikrofoni- ja kaiutinraidoiksi. Sovelluksen oma äänite (2-kanavainen 16 kHz:n WAV) jaetaan
-    /// kanaviin; muu tiedosto (MP3, M4A, WMA, muunlainen WAV) on ulkoinen äänite, joka miksataan monoksi 16 kHz:iin
-    /// ja käsitellään kokonaan kaiutinraitana, jolloin mikrofoniraita on tyhjä ja puhujat erotellaan puhujantunnistuksella.
+    /// Reads a recording into a microphone track and a speaker track. The app's own recording (2-channel 16 kHz WAV) is split
+    /// into its channels; any other file (MP3, M4A, WMA, a different kind of WAV) is an external audio file, which is mixed to mono at 16 kHz
+    /// and handled whole as the speaker track, so the microphone track is empty and the speakers are told apart by speaker separation.
     /// </summary>
     internal static (float[] Microphone, float[] Speakers) ReadAudio(string path) =>
         IsOwnRecording(path) ? ReadStereo(path) : ([], ReadMono16k(path));
@@ -317,7 +337,7 @@ public static class TranscriptionJob
         }
     }
 
-    /// <summary>Dekoodaa tiedoston Windowsin koodekeilla, miksaa kanavat monoksi ja resamploi 16 kHz:iin.</summary>
+    /// <summary>Decodes the file with the Windows codecs, mixes the channels to mono and resamples to 16 kHz.</summary>
     private static float[] ReadMono16k(string path)
     {
         using var reader = new MediaFoundationReader(path);
@@ -330,7 +350,7 @@ public static class TranscriptionJob
         return [.. samples];
     }
 
-    /// <summary>Miksaa stereon monoksi puoliksi kummastakin kanavasta; useammasta kanavasta otetaan vain ensimmäinen.</summary>
+    /// <summary>Mixes stereo to mono, half from each channel; of more than two channels only the first is taken.</summary>
     internal static ISampleProvider MixToMono(ISampleProvider source) =>
         source.WaveFormat.Channels switch
         {
@@ -366,18 +386,19 @@ public static class TranscriptionJob
     private const string RecordingSuffix = " nauhoitus";
     private const string TranscriptSuffix = " litterointi";
     private const int SampleRate = 16000;
-    // shortcut: whisper.cpp käyttää vihjeestä enintään n_text_ctx/2 = 224 tokenia, ja Whisper.net ei tarjoa tokenisointia,
-    // joten raja on merkkeinä (suomi ääkkösineen n. 1,5–3 merkkiä/token). Päivitetään tokenipohjaiseksi, jos Whisper.net
-    // saa tokenisointirajapinnan tai vihjeen termejä huomataan katoavan.
+    // shortcut: whisper.cpp uses at most n_text_ctx/2 = 224 tokens of the prompt, and Whisper.net offers no tokenization,
+    // so the limit is in characters (Finnish with its umlauts about 1.5–3 characters/token). Change to a token-based limit if Whisper.net
+    // gets a tokenization interface or prompt terms are noticed to get lost.
     private const int MaxPromptLength = 300;
 }
 
 /// <summary>
-/// Litterointiajon asetukset: Whisper-mallin polku (null = oletus), tekstitiedoston tallennuskansio,
-/// valinnainen sanasto Whisperille vihjeeksi, puhujien enimmäismäärä (null = ylärajaa ei anneta; koskee
-/// etäpalaverissa kaiutinraitaa ja neuvotteluhuoneessa mikrofoniraitaa; puhujia voi olla vähemmänkin), palaveritila
-/// sekä palaverin valinnainen otsikko ja pilkuilla eroteltu osallistujalista (otsakkeeseen ja Whisperin vihjeeseen;
-/// jos puhujamäärä puuttuu, osallistujien määrästä johdetaan yläraja, katso <see cref="TranscriptionJob.MaxSpeakers"/>).
+/// The options of a transcription run: the path of the Whisper model (null = default), the folder where the text file is saved,
+/// an optional vocabulary as a prompt for Whisper, the maximum number of speakers (null = no limit is given; applies
+/// to the speaker track in a remote meeting and to the microphone track in a room meeting; there may also be fewer speakers), the meeting mode,
+/// and the optional title and comma-separated participant list of the meeting (for the heading and the Whisper prompt;
+/// if the speaker count is missing, a limit is derived from the number of participants, see <see cref="TranscriptionJob.MaxSpeakers"/>),
+/// and the folder where the text is saved when the output folder cannot be used (null = there is none).
 /// </summary>
 public sealed record TranscriptionOptions(
     string? WhisperModelPath,
@@ -386,12 +407,13 @@ public sealed record TranscriptionOptions(
     int? SpeakerCount = null,
     MeetingMode Mode = MeetingMode.Remote,
     string? Title = null,
-    string? Participants = null);
+    string? Participants = null,
+    string? FallbackFolder = null);
 
 /// <summary>
-/// Palaverin tyyppi. Etäpalaveri (Remote; Teams, Zoom, Meet, puhelu): mikrofonissa puhuu vain käyttäjä
-/// ("Minä"), muut kuuluvat kaiuttimista. Neuvotteluhuone (Room): pöytämikrofoni kuulee kaikki paikalla
-/// olijat, joten myös mikrofoniraidan puhujat erotellaan ("Huone 1", "Huone 2"…).
+/// The type of meeting. Remote meeting (Remote; Teams, Zoom, Meet, phone call): only the user speaks into the microphone
+/// ("Minä"), the others are heard from the speakers. Room meeting (Room): the table microphone hears everyone
+/// present, so the speakers of the microphone track are separated too ("Huone 1", "Huone 2"…).
 /// </summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(MeetingModeJsonConverter))]
 public enum MeetingMode
@@ -401,8 +423,8 @@ public enum MeetingMode
 }
 
 /// <summary>
-/// Tallentaa palaveritilan nimenä ("Remote", "Room"). Aiempien versioiden nimi "Teams" luetaan etäpalaveriksi,
-/// jotta vanha asetustiedosto säilyy. Tuntematon arvo antaa JsonExceptionin.
+/// Saves the meeting mode by name ("Remote", "Room"). The name "Teams" of earlier versions is read as a remote meeting,
+/// so that an old settings file is preserved. An unknown value throws a JsonException.
 /// </summary>
 internal sealed class MeetingModeJsonConverter : System.Text.Json.Serialization.JsonConverter<MeetingMode>
 {
