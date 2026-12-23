@@ -110,14 +110,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Saves a running recording when Windows shuts down or the user signs out, before Windows gets the permission to go
-    /// on. The window then closes without a question, because it closes whatever the answer is, and Windows can end the
+    /// Saves a running recording, and a transcript that could not be saved earlier, when Windows shuts down or the user
+    /// signs out, before Windows gets the permission to go on. The window then closes without a question, because it closes whatever the answer is, and Windows can end the
     /// app while the question is still open.
     /// </summary>
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
     {
         sessionEnding = true;
         if (!saving) SaveRunningRecording();
+        SaveUnsavedTranscript();
     }
 
     /// <summary>
@@ -129,11 +130,15 @@ public partial class MainWindow : Window
         if (recorder is not null) FinishRecording(SaveRecording(recorder, TitleBox.Text));
     }
 
-    /// <summary>Asks about everything that closing would cut short, one question at a time.</summary>
+    /// <summary>
+    /// Asks about everything that closing would cut short or lose, one question at a time. The transcript is the last one,
+    /// because a new one can become ready while an earlier question is open.
+    /// </summary>
     private bool MayClose() =>
         (recorder is null || Confirm("Nauhoitus on käynnissä. Pysäytetäänkö nauhoitus ja suljetaanko sovellus?\n\nÄänite tallennetaan, mutta se litteroidaan vasta, kun avaat sen myöhemmin napista Litteroi tiedosto…"))
         && (scheduledStart is null || Confirm("Nauhoitus on ajastettu, mutta se ei käynnisty, jos sovellus suljetaan. Suljetaanko silti?"))
-        && (!activeRuns.Any || Confirm("Litterointi tai puhujien erottelu on kesken ja keskeytyy, jos sovellus suljetaan. Suljetaanko silti?"));
+        && (!activeRuns.Any || Confirm("Litterointi tai puhujien erottelu on kesken ja keskeytyy, jos sovellus suljetaan. Suljetaanko silti?"))
+        && (SaveUnsavedTranscript() || Confirm("Litteroinnissa on tekstiä, jota ei voitu tallentaa ja joka häviää, jos sovellus suljetaan. Voit vastata Ei ja kopioida tekstin talteen napista Kopioi leikepöydälle. Suljetaanko silti?"));
 
     /// <summary>Whether the user answers yes to the question.</summary>
     private bool Confirm(string question) =>

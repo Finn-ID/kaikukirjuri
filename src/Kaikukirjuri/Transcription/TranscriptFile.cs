@@ -33,6 +33,26 @@ public static class TranscriptFile
     }
 
     /// <summary>
+    /// Tries again to save a view text that could not be saved: over its own file if it has one, and otherwise, or if
+    /// that fails too, as a new file in the folders of a finished transcription.
+    /// </summary>
+    /// <param name="path">The file of the text, or null when it has none.</param>
+    /// <param name="expected">See <see cref="Write"/>.</param>
+    /// <returns>The path of the file that has the text now, or null when it still could not be saved.</returns>
+    internal static string? SaveAgain(string? path, string text, string expected, string audioPath, TranscriptionOptions options)
+    {
+        try
+        {
+            if (path is not null) Write(path, text, expected);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            path = null;
+        }
+        return path ?? TranscriptionJob.Write(audioPath, options, text, new Progress<string>(), CancellationToken.None).Path;
+    }
+
+    /// <summary>
     /// The path for keeping the file being replaced: "x litterointi.txt" gives "x litterointi (ennen erottelua).txt",
     /// or "(2)" and so on when that exists, so an earlier backup is never overwritten.
     /// </summary>

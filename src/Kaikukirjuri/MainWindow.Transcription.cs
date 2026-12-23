@@ -29,6 +29,7 @@ public partial class MainWindow
         {
             var options = CurrentOptions();
             var (text, path) = await Task.Run(() => TranscriptionJob.RunAsync(wavPath, startedAt, options, progress, ct, fraction, warning, modelUpdate));
+            KeepUnsavedTranscript();
             StopPlayback();
             WhisperCache.Delete(transcriptAudioPath, keptAudioPath: wavPath);
             transcriptAudioPath = wavPath;

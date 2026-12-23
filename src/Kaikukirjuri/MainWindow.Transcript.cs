@@ -20,10 +20,16 @@ public partial class MainWindow
         ShowViewMode();
     }
 
-    /// <summary>Shows a finished or edited transcript, and in the simple view its file name, or that it is not saved when the path is null.</summary>
-    private void ShowTranscript(string text, string? path)
+    /// <summary>
+    /// Shows a finished or edited transcript, and in the simple view its file name, or that it is not saved when the path
+    /// is null. When a transcript that was not saved gets its file, the status line stops saying that it is not.
+    /// </summary>
+    /// <param name="saved">False when the file does not have the latest changes, because it could not be written.</param>
+    private void ShowTranscript(string text, string? path, bool saved = true)
     {
         ShowTranscriptText(text);
+        if (transcriptPath is null && path is not null && !activeRuns.Any) transcriptionStatus = null;
+        if (saved) savedTranscript = path is null ? "" : text;
         transcriptPath = path;
         SimpleResultText.Text = path is null ? "Litterointi valmis, mutta tekstiä ei ole tallennettu" : $"Litterointi valmis: {Path.GetFileName(path)}";
         UpdateReseparateButton();
@@ -89,26 +95,53 @@ public partial class MainWindow
     /// <summary>
     /// Writes the text the user edited over the transcript file and shows it, keeping the scroll position. If the file
     /// cannot be written, the change stays on screen and the reason is reported. If the user had edited the file
-    /// elsewhere meanwhile, that version is kept as a backup and its name is reported. A transcript that was not saved
-    /// before is saved now, so the status line stops saying that it is not.
+    /// elsewhere meanwhile, that version is kept as a backup and its name is reported.
     /// </summary>
     private void SaveEditedTranscript(string text, string path, string savedMessage, string failedMessage)
     {
         var offset = TranscriptBox.VerticalOffset;
         try
         {
-            var backup = TranscriptFile.Write(path, text, transcript);
-            if (transcriptPath is null && !activeRuns.Any) transcriptionStatus = null;
+            var backup = TranscriptFile.Write(path, text, savedTranscript);
             ShowTranscript(text, path);
             ShowStatus(backup is null ? savedMessage : $"{savedMessage}. Tiedostoa oli muokattu sovelluksen ulkopuolella, ja muokkaamasi versio on tallessa: {Path.GetFileName(backup)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ShowTranscript(text, transcriptPath);
+            ShowTranscript(text, transcriptPath, saved: false);
             ShowStatus($"{failedMessage}: {ex.Message}");
         }
         TranscriptBox.UpdateLayout();
         TranscriptBox.ScrollToVerticalOffset(offset);
+    }
+
+    /// <summary>
+    /// Tries once more to save the shown transcript if it, or its latest changes, could not be saved. Returns false when
+    /// they still are only in the app.
+    /// </summary>
+    private bool SaveUnsavedTranscript()
+    {
+        if (transcript == savedTranscript) return true;
+        if (TranscriptFile.SaveAgain(transcriptPath, transcript, savedTranscript, transcriptAudioPath!, CurrentOptions()) is not { } path) return false;
+        ShowTranscript(transcript, path);
+        ShowStatus($"Aiemmin tallentamatta jäänyt teksti on nyt tallennettu: {path}");
+        return true;
+    }
+
+    /// <summary>
+    /// Called before a new transcript replaces the shown one. If the shown one still cannot be saved, asks whether to copy
+    /// it, so that it does not disappear without a word. Another transcript can replace it while the question is open; the
+    /// answer is then not about the shown text, which is checked again.
+    /// </summary>
+    private void KeepUnsavedTranscript()
+    {
+        while (!SaveUnsavedTranscript())
+        {
+            FlashIfInactive();
+            var unsaved = transcript;
+            var copy = Confirm("Uusi litterointi on valmis, mutta edellisessä on tekstiä, jota ei voitu tallentaa. Kopioidaanko edellinen teksti leikepöydälle, ennen kuin uusi korvaa sen?\n\nJos vastaat Ei, tallentamaton teksti häviää.");
+            if (transcript == unsaved && (!copy || CopyToClipboard(UncertainWords.Clean(unsaved)))) return;
+        }
     }
 
     /// <summary>
@@ -308,17 +341,19 @@ public partial class MainWindow
             CopyToClipboard(UncertainWords.Clean(transcript));
     }
 
-    /// <summary>Copies plain text to the clipboard and reports the result on the status line.</summary>
-    private void CopyToClipboard(string text)
+    /// <summary>Copies plain text to the clipboard and reports the result on the status line. Returns false when it failed.</summary>
+    private bool CopyToClipboard(string text)
     {
         try
         {
             Clipboard.SetText(text);
             ShowStatus("Kopioitu leikepöydälle");
+            return true;
         }
         catch (System.Runtime.InteropServices.COMException)
         {
             ShowStatus("Leikepöytä on toisen sovelluksen käytössä, yritä uudelleen.");
+            return false;
         }
     }
 
@@ -358,6 +393,9 @@ public partial class MainWindow
     /// <summary>The file of the shown transcript; null when there is no transcript or it could not be saved.</summary>
     private string? transcriptPath;
     private string transcript = "";
+
+    /// <summary>The shown transcript as it was last written to its file; empty when it has no file.</summary>
+    private string savedTranscript = "";
     private string? transcriptAudioPath;
     private WasapiPlayer? player;
     private AudioFileReader? playbackReader;
