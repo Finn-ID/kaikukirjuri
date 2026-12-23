@@ -38,6 +38,21 @@ public class RecordingRecoveryTests
     }
 
     [Fact]
+    public void The_recording_counts_as_saved_when_a_track_cannot_be_deleted()
+    {
+        var temp = Directory.CreateTempSubdirectory().FullName;
+        var output = Directory.CreateTempSubdirectory().FullName;
+        var microphoneTrack = Path.Combine(temp, "kaikukirjuri-1-mic.wav");
+        WriteTrack(microphoneTrack);
+        WriteTrack(Path.Combine(temp, "kaikukirjuri-1-spk.wav"));
+        using var openElsewhere = new FileStream(microphoneTrack, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var recording = RecordingRecovery.Save(microphoneTrack, output);
+
+        Assert.Equal([recording], Directory.GetFiles(output));
+    }
+
+    [Fact]
     public void Tracks_are_kept_when_the_output_folder_is_not_available()
     {
         var temp = Directory.CreateTempSubdirectory().FullName;

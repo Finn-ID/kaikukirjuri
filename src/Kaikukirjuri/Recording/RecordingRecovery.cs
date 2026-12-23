@@ -40,8 +40,7 @@ public static class RecordingRecovery
             if (File.Exists(target)) File.Delete(target);
             return null;
         }
-        File.Delete(microphoneTrack);
-        File.Delete(SpeakerTrackOf(microphoneTrack));
+        Recorder.DeleteTracks(microphoneTrack, SpeakerTrackOf(microphoneTrack));
         return target;
     }
 

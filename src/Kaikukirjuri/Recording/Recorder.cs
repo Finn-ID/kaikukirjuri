@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -38,7 +39,7 @@ public sealed class Recorder : IDisposable
         {
             mic?.Dispose();
             spk?.Dispose();
-            DeleteTemporaryTracks();
+            DeleteTracks(microphonePath, speakerPath);
             throw;
         }
         microphoneTrack = mic;
@@ -120,7 +121,7 @@ public sealed class Recorder : IDisposable
         }
         MergeToStereo(microphonePath, speakerPath, targetWavPath);
         stopFailed = false;
-        DeleteTemporaryTracks();
+        DeleteTracks(microphonePath, speakerPath);
         return targetWavPath;
     }
 
@@ -134,13 +135,24 @@ public sealed class Recorder : IDisposable
         speakerTrack.Dispose();
         silencePlayer.Dispose();
         if (!stopFailed)
-            DeleteTemporaryTracks();
+            DeleteTracks(microphonePath, speakerPath);
     }
 
-    private void DeleteTemporaryTracks()
+    /// <summary>
+    /// Deletes the temporary tracks. Tracks that another program keeps open, such as a virus scanner, stay in the
+    /// temporary folder, so that a recording that is already saved is not reported as lost because of them.
+    /// </summary>
+    internal static void DeleteTracks(string microphonePath, string speakerPath)
     {
-        File.Delete(microphonePath);
-        File.Delete(speakerPath);
+        try
+        {
+            File.Delete(microphonePath);
+            File.Delete(speakerPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"The temporary tracks could not be deleted: {e.GetType().Name}");
+        }
     }
 
     // shortcut: the tracks are aligned by counting samples, not by hardware timestamps; the clocks of different audio devices
