@@ -7,7 +7,7 @@ namespace Kaikukirjuri.Transcription;
 
 /// <summary>
 /// Transcribes a recorded stereo WAV (left = microphone, right = speakers) into a text file in the output folder.
-/// Stages: speech recognition, microphone and speakers (progress in percent), speakers, merging
+/// Stages: speech detection, transcribing the microphone and speaker tracks (progress in percent), speaker separation, merging
 /// (removal of hallucinated phrases and repetition loops), saving. Runs are queued, so that the graphics card
 /// has only one Whisper run at a time. An external audio file (e.g. MP3) is transcribed whole as the speaker track.
 /// In room meeting mode the speakers of the microphone track are separated too.
@@ -175,7 +175,7 @@ public static class TranscriptionJob
 
     /// <summary>
     /// The prompt for Whisper: first the participants, then the vocabulary, separated by commas; null when both are missing.
-    /// Of a prompt that is too long, whisper.cpp keeps only the end, so the prompt is cut here into whole terms
+    /// Of a prompt that is too long, whisper.cpp keeps only the end, so the prompt is cut here after a whole term,
     /// so that the participants and the start of the vocabulary are kept.
     /// </summary>
     /// <example>

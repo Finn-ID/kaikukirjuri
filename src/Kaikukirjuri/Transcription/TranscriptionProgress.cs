@@ -2,7 +2,7 @@ namespace Kaikukirjuri.Transcription;
 
 /// <summary>
 /// The status message of the speech-to-text stage (Whisper): how large a share of the speech of all tracks has been processed, and an estimate
-/// of the duration of the stage. The estimate covers only this stage, because the duration of the speaker separation that may
+/// of the time left in the stage. The estimate covers only this stage, because the duration of the speaker separation that may
 /// continue after it cannot be measured. The estimate is shown only when enough has been processed, so that loading the model and
 /// warming up at the start do not distort it.
 /// </summary>

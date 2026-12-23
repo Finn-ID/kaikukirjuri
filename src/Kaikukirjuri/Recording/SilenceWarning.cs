@@ -3,7 +3,7 @@ using Kaikukirjuri.Transcription;
 namespace Kaikukirjuri.Recording;
 
 /// <summary>
-/// A warning about a mute track during a recording: about the microphone if no signal at speech level has arrived
+/// A warning about a silent track during a recording: about the microphone if no signal at speech level has arrived
 /// within 30 seconds of recording, and in a remote meeting about the speakers after 60 seconds. In a room meeting
 /// the speakers may be silent for good reason, so no warning is given about them. The time is counted without pauses.
 /// </summary>

@@ -4,8 +4,8 @@ Usage: python tools/make_icon.py
 Result: src/Kaikukirjuri/Assets/kaikukirjuri.ico (16–256 px) and a preview .png,
         and the logos of the Microsoft Store MSIX package in the folder packaging/Images
 
-Theme: an echo turns into text. Three echo arcs leaving from the left continue
-to the right as text lines that get shorter as at the end of a paragraph.
+Theme: an echo turns into text. A sound source and two echo arcs on the left continue
+to the right as three text lines, the last one shorter as at the end of a paragraph.
 The base is a Windows 11 rounded square with a deep blue gradient.
 """
 from pathlib import Path

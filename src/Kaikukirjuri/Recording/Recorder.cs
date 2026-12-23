@@ -144,7 +144,7 @@ public sealed class Recorder : IDisposable
     }
 
     // shortcut: the tracks are aligned by counting samples, not by hardware timestamps; the clocks of different audio devices
-    // can drift seconds in an hour. Change to QPC timestamps if the drift bothers in use.
+    // can drift seconds in an hour. Change to QPC timestamps if the drift causes trouble in practice.
     internal static void MergeToStereo(string leftPath, string rightPath, string targetPath)
     {
         using var left = new WaveFileReader(leftPath);

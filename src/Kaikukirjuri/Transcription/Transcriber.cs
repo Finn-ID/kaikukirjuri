@@ -52,7 +52,8 @@ public sealed class Transcriber : IDisposable
     public static string LoadedRuntime => RuntimeOptions.LoadedLibrary?.ToString() ?? "";
 
     /// <summary>
-    /// Returns the utterances on the timeline of the whole channel with the given speaker name. Status messages of the form "Litteroidaan Minä: 3/12".
+    /// Returns the utterances on the timeline of the whole channel with the given speaker name. Status messages have the form
+    /// "Litteroidaan Minä: 00:03:12", where the time is the duration of the speech processed so far.
     /// Uncertain words are marked in the text with the <see cref="UncertainWords"/> marks.
     /// </summary>
     public async Task<List<Utterance>> TranscribeAsync(float[] samples16k, string speaker, IProgress<string>? status, CancellationToken ct)
@@ -351,6 +352,6 @@ public sealed class Transcriber : IDisposable
     private static readonly TimeSpan Margin = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan MergeGap = TimeSpan.FromSeconds(1);
     // shortcut: a fixed -40 dBFS gate; if the user's microphone level is quieter than this, the speech is left out
-    // (the level bar reveals it). Change to be relative to the speaker track if speech gets lost in user testing.
+    // (the level bar reveals it). Change to be relative to the speaker track if speech gets lost in manual testing.
     public const float MinSpeechPeak = 0.01f;
 }

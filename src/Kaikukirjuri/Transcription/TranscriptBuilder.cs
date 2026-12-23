@@ -75,8 +75,8 @@ public static partial class TranscriptBuilder
     }
 
     /// <summary>
-    /// Drops microphone segments that are echo of speech heard from the speakers: a speaker segment that overlaps in time
-    /// and shares a large enough portion of its words. A short answer ("Joo.") is dropped only
+    /// Drops microphone segments that are echo of speech heard from the speakers: a speaker segment overlaps in time
+    /// and contains a large enough share of the words of the microphone segment. A short answer ("Joo.") is dropped only
     /// if the text is exactly the same, so that real short replies do not disappear inside another, longer sentence.
     /// </summary>
     public static List<Utterance> RemoveEcho(IReadOnlyList<Utterance> mic, IReadOnlyList<Utterance> speakers, double threshold = EchoThreshold) =>

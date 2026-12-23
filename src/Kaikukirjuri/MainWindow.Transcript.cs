@@ -31,7 +31,7 @@ public partial class MainWindow
     /// <summary>
     /// Shows the marked text one paragraph per line. The paragraph of an utterance line stores the start time of the line
     /// for playback, and uncertain words are underlined and highlighted with a background colour, so that they stand out without colours too.
-    /// The speaker name of a line whose speaker the speaker separation was not sure of is marked the same way.
+    /// When the speaker separation was not sure who spoke a line, the speaker name of the line is marked the same way.
     /// </summary>
     private void ShowTranscriptText(string text)
     {
@@ -270,8 +270,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Stops playback and releases the player, the recording and the device. If playback was running, the status line's
-    /// "Toistetaan kohdasta…" returns to ready. Disposing the player waits for the playback thread to stop, which
+    /// Stops playback and releases the player, the recording and the device. If playback was running, the status line
+    /// goes from "Toistetaan kohdasta…" back to "Valmis". Disposing the player waits for the playback thread to stop, which
     /// takes only as long as the buffer, so it is done on the UI thread.
     /// </summary>
     private void StopPlayback()

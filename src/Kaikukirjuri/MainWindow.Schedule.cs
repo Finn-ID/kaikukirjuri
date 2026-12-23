@@ -49,7 +49,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Starts and stops a scheduled recording. If the recording cannot be started (the models are loading or
+    /// Starts and stops a scheduled recording. If the recording cannot be started (the models are being downloaded or
     /// the previous recording is being saved), the reason is shown on the status line and the end time is no longer waited for.
     /// </summary>
     private async void OnScheduleTick(object? sender, EventArgs e)

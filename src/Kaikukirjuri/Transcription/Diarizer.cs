@@ -5,7 +5,7 @@ namespace Kaikukirjuri.Transcription;
 /// <summary>
 /// Separates the speakers in 16 kHz mono audio with sherpa-onnx (pyannote segmentation + speaker embeddings).
 /// Sherpa is deliberately clustered with a low threshold, which produces too many speakers, and after that
-/// <see cref="SpeakerClustering"/> merges speakers that sound the same, attaches nearly mute speakers to the closest one
+/// <see cref="SpeakerClustering"/> merges speakers that sound the same, attaches speakers with almost no speech to the closest one
 /// and limits the number of speakers to at most the given number. The number of speakers does not need to be known in advance.
 /// </summary>
 /// <example>

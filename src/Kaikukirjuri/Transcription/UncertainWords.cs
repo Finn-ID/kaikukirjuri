@@ -28,7 +28,7 @@ public static partial class UncertainWords
     /// tokens together more likely than the one it chose. On a Finnish podcast sample (large-v3-turbo)
     /// the limit marked about 5 % of the words, and the marked ones included the misheard words.
     /// </summary>
-    // shortcut: measured with one podcast sample, not with meeting audio; change if in user testing too many correctly
+    // shortcut: measured with one podcast sample, not with meeting audio; change if in manual testing too many correctly
     // recognized words are highlighted or wrong ones stay unhighlighted.
     public const float Threshold = 0.5f;
 
@@ -48,7 +48,7 @@ public static partial class UncertainWords
         return Word().Replace(text, m => probabilities[index++] < Threshold ? Wrap(m.Value) : m.Value);
     }
 
-    /// <summary>Removes the uncertainty marks from the text: the uncertain words and the line marks of an uncertain speaker (<see cref="UncertainSpeakers.Mark"/>).</summary>
+    /// <summary>Removes the uncertainty marks from the text: the marks around uncertain words and the line marks of an uncertain speaker (<see cref="UncertainSpeakers.Mark"/>).</summary>
     public static string Clean(string text) =>
         text.Replace(Start.ToString(), "").Replace(End.ToString(), "").Replace(UncertainSpeakers.Mark.ToString(), "");
 

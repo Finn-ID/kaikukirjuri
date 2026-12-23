@@ -45,7 +45,7 @@
             </Button>
         </Grid>
 
-        <!-- The transcript box fills the free space at a fixed size and scrolls internally; opening the settings narrows it. -->
+        <!-- The transcript box stays in place, fills the free space and scrolls internally; opening the settings makes it lower. -->
             <Grid Margin="24,8,24,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -247,7 +247,7 @@
                     <TextBlock Text="{Binding StringFormat='Vanha malli ei ole enää käytössä tässä sovelluksessa: {0}'}" ToolTip="{Binding Path=Path}"
                                TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                 </DockPanel>
-                <!-- Microphone help: shown when the recording does not start, the microphone track breaks off or the microphone is mute. -->
+                <!-- Microphone help: shown when the recording does not start, the microphone track breaks off or the microphone is silent. -->
                 <DockPanel x:Name="MicrophoneHelpPanel" Margin="0,8,0,0" Visibility="Collapsed">
                     <Button x:Name="MicrophoneHelpButton" DockPanel.Dock="Right" Click="OnOpenMicrophoneSettingsClick" Margin="16,0,0,0" VerticalAlignment="Top" />
                     <TextBlock x:Name="MicrophoneHelpText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />

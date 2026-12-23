@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Kaikukirjuri;
 
 /// <summary>
-/// The user's settings: output folder, last chosen audio devices, meeting mode and an optional own Whisper model.
+/// The user's settings: output folder, last chosen audio devices, meeting mode and optionally the user's own Whisper model.
 /// Saved as a JSON file; a missing, broken or locked file gives the defaults, so that the application
 /// always starts.
 /// </summary>

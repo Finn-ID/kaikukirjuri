@@ -155,7 +155,7 @@ public partial class MainWindow
     private Progress<(string File, double Fraction)> DownloadProgress() => new(p =>
         ShowStatus(p.Fraction < 0 ? $"Ladataan {p.File}…" : $"Ladataan {p.File} {p.Fraction * 100:0} %"));
 
-    /// <summary>Fills the model menu with the catalogue and selects the one matching the settings; an own file appears as the choice "Oma tiedosto: nimi.bin".</summary>
+    /// <summary>Fills the model menu with the catalogue and selects the one matching the settings; the user's own file appears as the choice "Oma tiedosto: nimi.bin".</summary>
     private void ShowCurrentModel()
     {
         var current = ModelStore.FindWhisperModel(settings.WhisperModelPath);
